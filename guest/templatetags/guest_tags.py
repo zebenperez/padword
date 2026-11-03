@@ -3,6 +3,8 @@ from django import template
 from padword.commons import show_exc
 from guest.models import KeyCode, KeyCard
 from guest.wristband_models import WristbandAccessZoneGuest, WristbandAccessZone
+from bookings.models import TotemPayment
+from padword.commons import user_in_group
 
 register = template.Library()
 
@@ -58,3 +60,18 @@ def guest_access_points(guest, band, card=""):
 def guest_zone_active(guest, zone, band, card):
     active = WristbandAccessZoneGuest.objects.filter(guest=guest, zone=zone, code=band.code).first() != None
     return {'obj': guest, 'zone': zone, 'band': band, 'card': card, 'active': active}
+
+
+@register.inclusion_tag('guest/bands/paytef-payments.html', takes_context=True)
+def guest_band_paytef_payments(context, band):
+    """Show the durable Totem/Paytef attempts associated with one wristband."""
+    payments = TotemPayment.objects.filter(
+        band_id=band.id,
+        project_uuid=band.guest.project_id,
+    ).order_by('-created_at')
+    return {
+        'band': band,
+        'payments': payments,
+        # Releasing an uncertain operation is a financial reconciliation task.
+        'can_release': user_in_group(context['request'].user, 'admins'),
+    }

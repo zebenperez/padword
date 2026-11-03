@@ -4,7 +4,32 @@ from web.models import Room
 from guest.models import Guest
 from padword.commons import new_ui_slug
 
+import logging
+
 import requests, json
+
+
+# Route payment diagnostics through the bookings logger, which is persisted in
+# logs.txt in this project.  Do not log credentials or card data.
+logger = logging.getLogger('bookings.paytef')
+
+
+def sanitize_paytef_payload(payload):
+    """Return a bounded, safe representation of a Paytef response for logs."""
+    private_words = ('token', 'secret', 'password', 'accesskey', 'card', 'pan')
+
+    def sanitize(value, key=''):
+        if any(word in str(key).lower() for word in private_words):
+            return '***'
+        if isinstance(value, dict):
+            return {str(item_key): sanitize(item_value, item_key) for item_key, item_value in value.items()}
+        if isinstance(value, list):
+            return [sanitize(item) for item in value]
+        if isinstance(value, str) and len(value) > 500:
+            return '{}… [truncated]'.format(value[:500])
+        return value
+
+    return sanitize(payload)
 
 
 try:
@@ -148,9 +173,25 @@ class Paytef():
             if self.update_token(dic, ppu):
                 dic = self.__send_post_token_request__(_url_request, params).json()
 
-            #print(dic)
-            return dic["info"]["sessionID"]
+            info = dic.get("info") if isinstance(dic, dict) else None
+            session_id = info.get("sessionID") if isinstance(info, dict) else None
+            if not session_id:
+                logger.error(
+                    '[paytef] Invalid transaction/start response pinpad=%s reference=%s response=%s',
+                    tcod, ref, sanitize_paytef_payload(dic),
+                )
+                raise PaytefAPIError(menssage='Paytef transaction/start response has no sessionID')
+
+            logger.info(
+                '[paytef] Transaction started pinpad=%s reference=%s session_id=%s',
+                tcod, ref, session_id,
+            )
+            return session_id
         except Exception as err:
+            logger.exception(
+                '[paytef] Could not start transaction pinpad=%s reference=%s error=%s',
+                tcod, ref, err,
+            )
             raise PaytefAPIError(menssage=err)
 
     def transaction_poll_query(self, tcod):

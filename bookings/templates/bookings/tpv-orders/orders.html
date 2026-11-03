@@ -22,6 +22,9 @@
     <div class="content mt-4">
         <div class="toolbar-content">
             <h2 class="b-right">{% trans 'Tickets' %} (<span id="total-items">{{total_items}}</span>)</h2>
+            <button type="button" id="orders-export-csv" class="btn btn-outline-primary btn-sm" data-url="{% url 'orders-export-csv' %}">
+                <i class="fas fa-file-csv"></i> CSV
+            </button>
         </div>
         <div id="booking-list">
             {% include "bookings/tpv-orders/order-list.html" %}

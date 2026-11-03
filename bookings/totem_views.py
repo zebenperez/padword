@@ -8,20 +8,23 @@ from django.utils import translation
 from padword.decorators import group_required
 from padword.commons import show_exc, get_or_none, get_param, get_float, reverse_cardkey
 from web.models import Project
-from bookings.models import Form, FormInstance
+from bookings.models import Form, FormInstance, TotemPayment, TotemPaymentTicket
 from contents.models import ShoppingCart, PaymentType
 from guest.models import Guest
 from guest.wristband_models import Wristband, WristbandBalance, WristbandBackup, WristbandBackupBalance
 from guest.wristband_lib import close_band_by_regime_and_soft_remove
 from connector.models import ProjectPaytefUser, ProjectCaldeaUser
 from connector.caldea_lib import send_payment as caldea_send_payment
-from .tpv_paytef_lib import manage_transaction
+from .tpv_paytef_lib import manage_transaction_detail, PAYTEF_TRANSACTION_TIMEOUT_SECONDS
 from .common_lib import user_in_group
 
 from django.conf import settings
 
 import datetime, time
 import logging
+from decimal import Decimal
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 TOTEM_LANGUAGE_NAMES = {
@@ -166,35 +169,56 @@ def totem_pay(request):
         return render(request, "bookings/totem/payment-return.html", context)
 
     total = band.balance
-    try:
-        #print("--1--")
-        payment_ok = manage_transaction(project, -1 * total, "Ticket: {}".format(band.id), tcod)
-        if not payment_ok:
-            context = {'err': _('Error procesando el pago'), 'project': project, 'tcod': tcod}
-            return render(request, "bookings/totem/payment-return.html", context)
-    except Exception as e:
-        print(e)
-        context = {'err': _('Error procesando el pago'), 'project': project, 'tcod': tcod}
-        return render(request, "bookings/totem/payment-return.html", context)
-
     band_code = band.code
     regime = band.guest.regime.code if band.guest != None and band.guest.regime != None else ""
     tickets = get_ticket_ids(band)
-
-    desc = f'Totem (code: {tcod}): liquidación de importe pendiente'
-    band.reset_balance(desc)            #Se pone el balance a 0 con cargo
-    obj = band.make_new_close()         #Se cierra la pulsera
-    Wristband.reset_band(band)          #Se le reasigna vacía al huésped
-    band_close = obj.id if obj != None else "" #Se pasa la copia para recuperar luego los balances
-    #band_close = ""
+    payment, already_processing = create_totem_payment(project, band, band_code, regime, tickets, total)
+    if already_processing:
+        context = {
+            'err': _('Ya hay un pago de esta pulsera en curso. Espere a que termine antes de iniciar otro cobro.'),
+            'project': project,
+            'tcod': tcod,
+        }
+        return render(request, "bookings/totem/payment-return.html", context)
 
     try:
-        #print("--2--")
+        paytef_reference = get_paytef_reference(payment.reference, tickets)
+        paytef_payment = manage_transaction_detail(project, -1 * total, paytef_reference, tcod)
+        update_totem_payment_from_paytef(payment, paytef_payment, paytef_reference)
+        if paytef_payment['state'] != 'approved':
+            if paytef_payment['state'] == 'failed':
+                context = {'err': _('Pago denegado o cancelado'), 'project': project, 'tcod': tcod}
+            else:
+                context = {'err': _('No se pudo confirmar el resultado del pago. Puede volver a intentarlo.'), 'project': project, 'tcod': tcod}
+            return render(request, "bookings/totem/payment-return.html", context)
+    except Exception as e:
+        print(e)
+        payment.status = TotemPayment.STATUS_UNKNOWN
+        payment.error_message = str(e)
+        # An error before confirmation is retained for audit but must not
+        # prevent the customer from making a new attempt.
+        payment.active_key = None
+        payment.save(update_fields=['status', 'active_key', 'error_message', 'updated_at'])
+        context = {'err': _('No se pudo confirmar el resultado del pago. Puede volver a intentarlo.'), 'project': project, 'tcod': tcod}
+        return render(request, "bookings/totem/payment-return.html", context)
+
+    try:
+        desc = f'Totem (code: {tcod}): liquidación de importe pendiente'
+        band.reset_balance(desc)
+        obj = band.make_new_close()
+        Wristband.reset_band(band)
+        band_close = obj.id if obj != None else ""
         update_tickets_payment(tickets)
         send_caldea_payment(project, band_code, regime, tickets, (-1 * total))
     except Exception as e:
         print(e)
+        payment.error_message = str(e)
+        payment.save(update_fields=['error_message', 'updated_at'])
         return render(request, "bookings/totem/payment-return.html", {'err': _('Error enviando el pago'), 'project': project})
+
+    payment.status = TotemPayment.STATUS_COMPLETED
+    payment.active_key = None
+    payment.save(update_fields=['status', 'active_key', 'updated_at'])
 
     context = {'err': '', 'project': project, 'band': band.code, 'total': total, 'band_close': band_close, 'tcod': tcod}
     return render(request, "bookings/totem/payment-return.html", context)
@@ -242,9 +266,85 @@ def get_ticket_ids(band):
     ticket_ids = []
     for item in band.balances.all():
         ticket_id = item.ticket_id
-        if ticket_id != "":
+        if ticket_id != "" and ticket_id not in ticket_ids:
             ticket_ids.append(ticket_id)
     return ticket_ids
+
+
+def get_paytef_reference(payment_reference, tickets):
+    """Include the local ticket IDs in Paytef's transaction reference."""
+    if not tickets:
+        return payment_reference
+    return '{}|T:{}'.format(payment_reference, ','.join(str(ticket_id) for ticket_id in tickets))
+
+
+def create_totem_payment(project, band, band_code, regime, tickets, total):
+    """Create a payment attempt, only blocking a currently running charge."""
+    active_key = '{}:{}'.format(project.uuid, band.id)
+    try:
+        with transaction.atomic():
+            active_payment = TotemPayment.objects.select_for_update().filter(active_key=active_key).first()
+            if active_payment != None:
+                still_polling = (
+                    active_payment.status == TotemPayment.STATUS_PROCESSING and
+                    active_payment.created_at >= timezone.now() - datetime.timedelta(seconds=PAYTEF_TRANSACTION_TIMEOUT_SECONDS)
+                )
+                # A confirmed charge remains protected while the local
+                # settlement finishes. Failed and timed-out attempts are
+                # historical records, not locks on the wristband.
+                if still_polling or active_payment.status == TotemPayment.STATUS_APPROVED:
+                    return active_payment, True
+                active_payment.active_key = None
+                active_payment.save(update_fields=['active_key', 'updated_at'])
+
+            payment = TotemPayment.objects.create(
+                project_uuid=project.uuid,
+                band_id=band.id,
+                band_code=band_code,
+                regime=regime,
+                total=Decimal(str(abs(total))),
+                active_key=active_key,
+            )
+            payment.reference = 'TOT-{}-B{}'.format(payment.pk, band.id)
+            payment.save(update_fields=['reference', 'updated_at'])
+            for ticket in tickets:
+                fi = FormInstance.objects.filter(pk=ticket).first()
+                TotemPaymentTicket.objects.create(
+                    payment=payment,
+                    ticket_id=ticket,
+                    ticket_number=fi.get_index if fi != None else '',
+                )
+            return payment, False
+    except IntegrityError:
+        return TotemPayment.objects.get(active_key=active_key), True
+
+
+def update_totem_payment_from_paytef(payment, paytef_payment, transaction_reference):
+    result = paytef_payment.get('result') or {}
+    info = paytef_payment.get('info') or {}
+    card_numbering = result.get('cardNumbering') or {}
+    payment.paytef_session_id = paytef_payment.get('session_id', '')
+    payment.paytef_operation_number = str(result.get('operationNumber', result.get('operation_number', '')) or '')
+    payment.paytef_authorisation_code = str(result.get('authorisationCode', result.get('authorizationCode', '')) or '')
+    payment.paytef_card = result.get('hiddenCardNumber', card_numbering.get('hiddenCardNumber', '')) or ''
+    payment.paytef_result = {
+        'transaction_reference': transaction_reference,
+        'info': info,
+        'result': result,
+        'poll_response': paytef_payment.get('poll_response') or {},
+    }
+    payment.status = {
+        'approved': TotemPayment.STATUS_APPROVED,
+        'failed': TotemPayment.STATUS_FAILED,
+        'unknown': TotemPayment.STATUS_UNKNOWN,
+    }[paytef_payment['state']]
+    if paytef_payment['state'] == 'approved':
+        payment.paid_at = timezone.now()
+    if paytef_payment['state'] in ('failed', 'unknown'):
+        # The result is still retained above, but a negative or timed-out
+        # attempt must not prevent a new charge after the one-minute poll.
+        payment.active_key = None
+    payment.save()
  
 def update_tickets_payment(tickets):
     try:

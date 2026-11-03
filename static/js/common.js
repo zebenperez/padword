@@ -469,6 +469,16 @@ $(document).ready(()=>{
             for(var i in args)
                 if (i != "url")
                     datas[i] = args[i]
+            if (obj.data("related"))
+            {
+                related = obj.data("related").split(",");
+                for(i in related)
+                {
+                    key = $("#"+related[i]).attr('name');
+                    value = $("#"+related[i]).val();
+                    datas[key] = value;
+                }
+            }
             ajaxGetAppend(url, datas, target, target_modal);
             if (obj.data("show"))
                 $("#" + obj.data("show")).show();

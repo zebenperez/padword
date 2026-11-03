@@ -1,0 +1,47 @@
+{% load i18n %}
+
+{% if payments %}
+    <div class="card mt-2 pt-2 pb-2">
+        <div class="card-header bg-white">
+            <strong>Paytef · {% trans "Totem pay" %}</strong>
+        </div>
+        <div class="card-body p-2">
+            {% for payment in payments %}
+                <div class="border rounded p-2 mb-2">
+                    <div class="row">
+                        <div class="col-md-8">
+                            <strong>{{ payment.reference }}</strong>
+                            · {{ payment.total|floatformat:2 }}
+                            · {{ payment.created_at|date:"d/m/Y H:i:s" }}
+                            <br>
+                            {% trans "Status" %}: <strong>{{ payment.get_status_display }}</strong>
+                            {% if payment.paytef_operation_number %}<br>{% trans "Operation" %}: {{ payment.paytef_operation_number }}{% endif %}
+                            {% if payment.paytef_authorisation_code %}<br>{% trans "Authorisation" %}: {{ payment.paytef_authorisation_code }}{% endif %}
+                            {% if payment.paytef_session_id %}<br>Session: {{ payment.paytef_session_id }}{% endif %}
+                            {% if payment.error_message %}
+                                <br><small style="color: #6c757d; text-decoration: none; white-space: pre-line;">{{ payment.error_message }}</small>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-4 text-end">
+                            {% if can_release %}
+                                {% if payment.status == "unknown" or payment.status == "processing" %}
+                                    <button class="btn btn-outline-warning btn-sm ark"
+                                        data-url="{% url 'guest-band-paytef-release' %}"
+                                        data-method="post"
+                                        data-csrf-token="{{ csrf_token }}"
+                                        data-target="div-band-list"
+                                        data-band_id="{{ band.id }}"
+                                        data-payment_id="{{ payment.id }}"
+                                        data-confirmed="true"
+                                        data-confirm="Confirma que has comprobado en Paytef que este intento no se ha cobrado. Se habilitará un nuevo intento de cobro.">
+                                        {% trans "Liberar reintento" %}
+                                    </button>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}

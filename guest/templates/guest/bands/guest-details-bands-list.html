@@ -81,6 +81,8 @@
                         <div class="card-body hide" id="band-log-{{item.id}}">{%include "guest/bands/log.html" with band=item%}</div>
                     </div>
 
+                    {% guest_band_paytef_payments item %}
+
                     {%comment%}
                     <div class="card mt-2 pt-2 pb-2">
                         <div class="card-header toggle-btn bg-white" data-target="band-ap-{{item.id}}" data-id-change="icon-ap" 

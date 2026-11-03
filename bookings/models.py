@@ -85,6 +85,10 @@ def ticket_to_json2(fi): #CALDEA
     st = translate2("es", fi_status.status.name) if fi_status != None else "parcial"
  
     #FIXME: añadir si el ticket está pagado en el estado
+    totem_payment = TotemPayment.objects.filter(
+        ticket_links__ticket_id=fi.id,
+        status__in=[TotemPayment.STATUS_APPROVED, TotemPayment.STATUS_COMPLETED],
+    ).order_by('-created_at').first()
     fi_json = {
         "id": fi.id,
         "id_pulsera": band_code,
@@ -106,6 +110,10 @@ def ticket_to_json2(fi): #CALDEA
         "estado": st,
         "tipo de pago": payment_type,
         "habitacion": client_room,
+        "referencia_paytef": totem_payment.reference if totem_payment else "",
+        "operacion_paytef": totem_payment.paytef_operation_number if totem_payment else "",
+        "autorizacion_paytef": totem_payment.paytef_authorisation_code if totem_payment else "",
+        "fecha_pago_paytef": totem_payment.paid_at.strftime("%d-%m-%Y %H:%M:%S") if totem_payment and totem_payment.paid_at else "",
         'elementos': []
     }
     for item in fi.get_items:
@@ -1021,6 +1029,62 @@ class FormInstance(models.Model):
         verbose_name = _('1.- Form instance')
         verbose_name_plural = _('1.- Form instances')
         ordering = ['-date']
+
+
+class TotemPayment(models.Model):
+    """Durable record of a Paytef charge initiated by the totem."""
+    STATUS_PROCESSING = 'processing'
+    STATUS_APPROVED = 'approved'
+    STATUS_COMPLETED = 'completed'
+    STATUS_FAILED = 'failed'
+    STATUS_UNKNOWN = 'unknown'
+    STATUS_CHOICES = (
+        (STATUS_PROCESSING, 'Processing'),
+        (STATUS_APPROVED, 'Approved'),
+        (STATUS_COMPLETED, 'Completed'),
+        (STATUS_FAILED, 'Failed'),
+        (STATUS_UNKNOWN, 'Unknown'),
+    )
+
+    project_uuid = models.CharField(max_length=255, db_index=True)
+    band_id = models.PositiveIntegerField(db_index=True)
+    band_code = models.CharField(max_length=255, default='', blank=True)
+    regime = models.CharField(max_length=255, default='', blank=True)
+    total = models.DecimalField(max_digits=12, decimal_places=2)
+    reference = models.CharField(max_length=100, unique=True, null=True, blank=True)
+    # Set only while the payment must not be charged again.
+    active_key = models.CharField(max_length=300, unique=True, null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PROCESSING, db_index=True)
+    paytef_session_id = models.CharField(max_length=255, default='', blank=True)
+    paytef_operation_number = models.CharField(max_length=255, default='', blank=True)
+    paytef_authorisation_code = models.CharField(max_length=255, default='', blank=True)
+    paytef_card = models.CharField(max_length=255, default='', blank=True)
+    paytef_result = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(default='', blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _('Totem payment')
+        verbose_name_plural = _('Totem payments')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.reference or 'TOTEM-{}'.format(self.pk)
+
+
+class TotemPaymentTicket(models.Model):
+    payment = models.ForeignKey(TotemPayment, on_delete=models.CASCADE, related_name='ticket_links')
+    ticket_id = models.PositiveIntegerField(db_index=True)
+    ticket_number = models.CharField(max_length=100, default='', blank=True)
+
+    class Meta:
+        verbose_name = _('Totem payment ticket')
+        verbose_name_plural = _('Totem payment tickets')
+        constraints = [
+            models.UniqueConstraint(fields=['payment', 'ticket_id'], name='unique_totem_payment_ticket'),
+        ]
 
 def upload_document_file(instance, filename):
     ascii_filename = str(filename.encode('ascii', 'ignore'))

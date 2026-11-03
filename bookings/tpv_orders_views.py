@@ -1,12 +1,13 @@
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from django.utils.translation import ugettext_lazy as _ 
 
 from padword.decorators import group_required
 from padword.commons import show_exc, get_or_none, get_param, get_float, get_bool, new_ui_slug, get_items_per_page, get_int
-from padword.commons import date_to_utc
-from web.models import Project
-from contents.models import Category, PointOfSale
+from padword.commons import date_to_utc, date_to_local, translate
+from web.models import Project, Waiter
+from contents.models import Category, PointOfSale, PaymentType, Table
 from guest.models import Guest
 from connector.winhotel_lib import send_charge
 from connector.models import ProjectWinhotelUser
@@ -15,6 +16,7 @@ from connector.models import ProjectWinhotelUser
 from .tpv_winhotel_lib import get_food_total, get_drinks_total, get_breakfast_total
 from .models import Form, FormInstance, FormInstanceInfo, Status
 
+import csv
 import datetime
 import logging
 logger = logging.getLogger(__name__)
@@ -30,14 +32,14 @@ ITEMS_PER_PAGE=get_items_per_page()
 #    return uuid_guests
 
 
-def search(project_uuid, ini_date, end_date, name, status, pos, s_id=""):
-    if s_id != "":
-        try:
-            return FormInstance.objects.filter(id=s_id)
-        except Exception as e:
-            print(e)
-
+def search(project_uuid, ini_date, end_date, name, status, pos, waiter="", table="", payment_type="", s_id=""):
     form = Form.objects.filter(form_type__code="tpv", form_type__project_uuid=project_uuid).first()
+    if form is None:
+        return FormInstance.objects.none()
+
+    if s_id != "":
+        return FormInstance.objects.filter(id=s_id, form_uuid=form.uuid)
+
     project = form.project
 
     kwargs = {'form_uuid': form.uuid}
@@ -51,6 +53,12 @@ def search(project_uuid, ini_date, end_date, name, status, pos, s_id=""):
         kwargs["date__lte"] = date_to_utc(ed_local, project.time_zone_name)
     if pos != "":
         kwargs["info__pos"] = pos
+    if waiter != "":
+        kwargs["guest_name"] = waiter
+    if table != "":
+        kwargs["table_uuid"] = table
+    if payment_type != "":
+        kwargs["payment_type_id"] = payment_type
     if name != "":
         #kwargs["guest_uuid__in"] = filter_search_guest(name, [project_uuid])
         #return FormInstance.objects.filter(**kwargs).filter(Q(info__client__icontains=name) | Q(info__client_email__icontains=name) | Q(info__client_mobile__icontains=name) | Q(info__client_room__icontains=name))
@@ -72,6 +80,7 @@ def search(project_uuid, ini_date, end_date, name, status, pos, s_id=""):
 
 def get_orders_project_context(project):
     context = {}
+    form = Form.objects.filter(form_type__code="tpv", form_type__project_uuid=project.uuid).first()
     today = datetime.datetime.today()
     ini_date = today + datetime.timedelta(days=-3)
     end_date = today + datetime.timedelta(days=1)
@@ -84,6 +93,9 @@ def get_orders_project_context(project):
     context["end_date"] = end_date
     context["status_list"] = Status.objects.all()
     context["pos_list"] = PointOfSale.objects.filter(project_uuid=project.uuid)
+    context["waiter_list"] = Waiter.objects.filter(project_uuid=project.uuid).order_by("username")
+    context["table_list"] = Table.objects.filter(point_of_sale__project_uuid=project.uuid).order_by("point_of_sale__name", "order", "name")
+    context["payment_type_list"] = PaymentType.objects.filter(forminstance__form_uuid=form.uuid).distinct().order_by("name") if form else PaymentType.objects.none()
     context['items'] = items[0:ITEMS_PER_PAGE]
     context['total_items'] = len(items)
     return context
@@ -98,14 +110,70 @@ def orders_search(request):
         name = get_param(request.GET, "s-name")
         status = get_param(request.GET, "s-status")
         pos = get_param(request.GET, "s-pos")
+        waiter = get_param(request.GET, "s-waiter")
+        table = get_param(request.GET, "s-table")
+        payment_type = get_param(request.GET, "s-payment_type")
 
-        items = search(project.uuid, ini_date, end_date, name, status, pos, s_id)
+        items = search(project.uuid, ini_date, end_date, name, status, pos, waiter, table, payment_type, s_id)
 
         context={'total_items': len(items), 'items': items[0:ITEMS_PER_PAGE], 'status': status, 'index': ITEMS_PER_PAGE}
         return render(request, "bookings/tpv-orders/order-list.html", context)
     except Exception as e:
         print (show_exc(e))
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
+
+@group_required("projects")
+def orders_export_csv(request):
+    try:
+        project = get_or_none(Project, request.project_id)
+        s_id = get_param(request.GET, "s-id")
+        ini_date = get_param(request.GET, "s-ini_date")
+        end_date = get_param(request.GET, "s-end_date")
+        name = get_param(request.GET, "s-name")
+        status = get_param(request.GET, "s-status")
+        pos = get_param(request.GET, "s-pos")
+        waiter = get_param(request.GET, "s-waiter")
+        table = get_param(request.GET, "s-table")
+        payment_type = get_param(request.GET, "s-payment_type")
+
+        items = search(project.uuid, ini_date, end_date, name, status, pos, waiter, table, payment_type, s_id)
+        response = HttpResponse(
+            content_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=tpv_orders_{}.csv".format(datetime.date.today().isoformat())},
+        )
+        response.write("\ufeff")
+        writer = csv.writer(response, delimiter=";")
+        writer.writerow([
+            _("Ticket"), _("Date"), _("Guest"), _("Phone"), _("Email"), _("Room"),
+            _("Band"), _("Point of sale"), _("Table"), _("Status"), _("Payment Type"),
+            _("Description"), _("Amount"), _("Currency"),
+        ])
+
+        for item in items:
+            details = item.details
+            current_status = item.get_status.status if item.get_status is not None else None
+            payment_type = item.payment_type
+            ticket_date = date_to_local(item.date, project.time_zone_name).strftime("%d/%m/%Y %H:%M:%S")
+            writer.writerow([
+                "{} ({})".format(item.id, item.get_index),
+                ticket_date,
+                details.client if details is not None else "",
+                details.client_mobile if details is not None else "",
+                details.client_email if details is not None else "",
+                details.client_room if details is not None else "",
+                details.band if details is not None else "",
+                details.pos if details is not None else "",
+                details.table if details is not None else "",
+                translate(request, current_status.name) if current_status is not None else "",
+                translate(request, payment_type.name) if payment_type is not None else "",
+                details.desc if details is not None else "",
+                "{:.2f}".format(item.get_total_total),
+                item.currency,
+            ])
+        return response
+    except Exception as e:
+        logger.error("[bookings-orders_export_csv] {}".format(str(e)))
+        return HttpResponse("Error: {}".format(e), status=500)
 
 @group_required("projects")
 def orders_page(request):
@@ -117,11 +185,14 @@ def orders_page(request):
         name = get_param(request.GET, "s-name")
         status = get_param(request.GET, "s-status")
         pos = get_param(request.GET, "s-pos")
+        waiter = get_param(request.GET, "s-waiter")
+        table = get_param(request.GET, "s-table")
+        payment_type = get_param(request.GET, "s-payment_type")
         page = get_param(request.GET, "page", "0")
         ini = int(page)*ITEMS_PER_PAGE
         end = ini+ITEMS_PER_PAGE
 
-        items = search(project.uuid, ini_date, end_date, name, status, pos)
+        items = search(project.uuid, ini_date, end_date, name, status, pos, waiter, table, payment_type)
         #items = search(project.uuid, form, ini_date, end_date, name, status)
 
         context={'total_items': len(items), 'items': items[ini:end], 'status': status, 'index': end}

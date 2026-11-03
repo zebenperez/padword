@@ -1,5 +1,7 @@
 *.pyc
 migrations
+!bookings/migrations/
+!bookings/migrations/*.py
 project_pwa/migrations/
 !project_pwa/migrations/
 project_pwa/migrations/*.py

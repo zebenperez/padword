@@ -947,7 +947,7 @@ class LockViewSet(viewsets.ModelViewSet):
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Response({"error": 'true', 'msg': 'Bad request!'})
 
-    @action(detail=False, methods=['get'])
+    @action(detail=False, methods=['post'])
     def refresh_tokens(self, request):
         from django.utils import timezone
         try:

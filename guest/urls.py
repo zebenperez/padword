@@ -58,6 +58,7 @@ urlpatterns = [
     path('guests/band/locks/', wristband_views.guest_band_locks, name="guest-band-locks"),
     path('guests/band/remove', wristband_views.guest_band_remove, name='guest-band-remove'),
     path('guests/band/remove2', wristband_views.guest_band_remove2, name='guest-band-remove2'),
+    path('guests/band/paytef/release/', wristband_views.guest_band_paytef_release, name='guest-band-paytef-release'),
     path('guests/band/balance/', wristband_views.guest_bands_balance, name="guest-bands-balance"),
     path('guests/band/balance/list/', wristband_views.guest_band_balance_list, name="guest-band-balance-list"),
     path('guests/band/balance/form/', wristband_views.guest_band_balance_form, name="guest-band-balance-form"),

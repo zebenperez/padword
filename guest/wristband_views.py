@@ -1,5 +1,7 @@
 from django.conf import settings
 from django.http import HttpResponse
+from django.db import transaction
+from django.views.decorators.http import require_POST
 from django.contrib import auth
 from django.shortcuts import render, redirect
 from django.urls import reverse
@@ -12,7 +14,7 @@ from web.models import Project, Waiter
 from padword.commons import show_exc, get_or_none, get_param, reverse_cardkey, get_float, get_int, update_cron
 from padword.commons import get_session, set_session, get_date_ini, get_date_end
 from padword.decorators import group_required
-from bookings.models import Form
+from bookings.models import Form, TotemPayment
 from bookings.common_lib import user_in_group
 from connector.models import ProjectStripeUser
 from connector.libstripe import ShStripe
@@ -161,6 +163,45 @@ def guest_band_remove2(request):
         return render(request, "guest/bands/guest-details-bands-form.html", {"obj": guest, "step": 0})
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})
+
+
+@require_POST
+@group_required("admins")
+def guest_band_paytef_release(request):
+    """Release a Totem payment only after an administrator reconciles Paytef."""
+    band = get_or_none(Wristband, request.POST.get('band_id', ''))
+    payment_id = request.POST.get('payment_id', '')
+    confirmed = request.POST.get('confirmed', '') == 'true'
+    if band is None or band.guest is None:
+        return HttpResponse(_('Pulsera no encontrada.'), status=404)
+
+    message = ''
+    try:
+        with transaction.atomic():
+            payment = TotemPayment.objects.select_for_update().filter(
+                pk=payment_id,
+                band_id=band.id,
+                project_uuid=band.guest.project_id,
+            ).first()
+            if payment is None:
+                message = _('No se ha encontrado el intento de pago de esta pulsera.')
+            elif payment.status not in (TotemPayment.STATUS_UNKNOWN, TotemPayment.STATUS_PROCESSING):
+                message = _('Este pago ya está resuelto y no se puede liberar desde aquí.')
+            elif not confirmed:
+                message = _('Debe confirmar que ha comprobado Paytef antes de liberar el reintento.')
+            else:
+                note = 'Liberado manualmente por {} tras conciliación en Paytef.'.format(request.user.username)
+                payment.status = TotemPayment.STATUS_FAILED
+                payment.active_key = None
+                payment.error_message = '{}\n{}'.format(payment.error_message, note).strip()
+                payment.save(update_fields=['status', 'active_key', 'error_message', 'updated_at'])
+                logger.warning('[paytef] Manual release reference=%s band_id=%s user=%s', payment.reference, band.id, request.user.username)
+                message = _('Reintento liberado. Puede volver a cobrar la pulsera desde el tótem.')
+    except Exception as e:
+        logger.exception('[paytef] Could not manually release payment band_id=%s payment_id=%s', band.id, payment_id)
+        message = _('No se ha podido liberar el reintento: {}').format(str(e))
+
+    return render(request, 'guest/bands/guest-details-bands-list.html', {'obj': band.guest, 'msg': message})
 
 
 @group_required("admins", "projects")
