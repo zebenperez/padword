@@ -958,6 +958,7 @@ class LockViewSet(viewsets.ModelViewSet):
             now = timezone.now()
             item_list = ProjectLockUser.objects.filter(auto_refresh=True)
             result = []
+            failed = []
             for item in item_list:
                 expire_date = item.expire_date
                 if expire_date is None:
@@ -967,11 +968,29 @@ class LockViewSet(viewsets.ModelViewSet):
                 if expire_date > now:
                     continue
 
-                item.get_new_token()
-                result.append(item.project.name)
+                try:
+                    item.get_new_token()
+                    result.append(item.project.name)
+                except Exception as e:
+                    # One revoked/invalid TTLock refresh token must not prevent
+                    # other projects from refreshing.  Keep enough context in
+                    # the log to locate the affected ProjectLockUser while
+                    # preserving TTLock's original error message.
+                    logger.exception(
+                        "[%s]: Unable to refresh TTLock token for "
+                        "ProjectLockUser id=%s project_uuid=%s: %s",
+                        self.request.user,
+                        item.pk,
+                        item.project_uuid,
+                        e,
+                    )
+                    failed.append(item.project_uuid)
 
             logger.info("[{}]: Tokens have been updated!".format(self.request.user))
-            return Response({"updated_projects": result}, status=status.HTTP_200_OK)
+            return Response(
+                {"updated_projects": result, "failed_projects": failed},
+                status=status.HTTP_200_OK,
+            )
         except Exception as e:
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Response({"error": 'true', 'msg': 'Bad request!'})

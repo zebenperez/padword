@@ -248,14 +248,16 @@
                 </select>
             </div>
             <div class="tpv-orders-field p-2">
-                <label class="tpv-orders-field-label" for="s-table"><i class="fas fa-chair"></i>{% trans 'Mesa' %}</label>
-                <select name="s-table" id="s-table" class="autosearch_change form-select form-control"
-                    data-url="{% url search_url %}" data-target="booking-list" data-related="{{related}}">
-                    <option value="">{% trans 'Todas las mesas' %}</option>
+                <label class="tpv-orders-field-label" for="s-table-search"><i class="fas fa-chair"></i>{% trans 'Mesa' %}</label>
+                <input type="search" id="s-table-search" list="s-table-options" class="form-control"
+                    autocomplete="off" placeholder="{% trans 'Todas las mesas' %}" />
+                <datalist id="s-table-options">
                     {% for item in table_list %}
-                        <option value="{{ item.uuid }}">{{ item.point_of_sale.name }} · {{ item.name }}</option>
+                        <option value="{{ item.point_of_sale.name }} · {{ item.name }}" data-table-uuid="{{ item.uuid }}"></option>
                     {% endfor %}
-                </select>
+                </datalist>
+                <input type="hidden" name="s-table" id="s-table" value="" data-target="booking-list"
+                    data-url="{% url search_url %}" data-related="{{related}}" class="autosearch_change" />
             </div>
             <div class="tpv-orders-field p-2">
                 <label class="tpv-orders-field-label" for="s-payment_type"><i class="far fa-credit-card"></i>{% trans 'Tipo de pago' %}</label>
@@ -323,7 +325,13 @@
             $(this).find('i').toggleClass('fa-chevron-up', !collapsed).toggleClass('fa-chevron-down', collapsed);
             $(this).find('.tpv-orders-toggle-label').text(collapsed ? '{% trans "Mostrar filtros" %}' : '{% trans "Ocultar filtros" %}');
         });
-        $('#orders-export-csv').click(function(){
+        $('#s-table-search').on('change', function(){
+            const selectedTable = $('#s-table-options option').filter(function(){
+                return this.value === $('#s-table-search').val();
+            }).first();
+            $('#s-table').val(selectedTable.data('table-uuid') || '').trigger('change');
+        });
+        $(document).off('click.ordersExportCsv', '#orders-export-csv').on('click.ordersExportCsv', '#orders-export-csv', function(){
             const filters = {
                 's-id': $('#s-id').val(),
                 's-name': $('#s-name').val(),

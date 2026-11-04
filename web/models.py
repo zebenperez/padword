@@ -356,6 +356,11 @@ class ProjectLockUser(models.Model):
     def get_new_token(self):
         obj = ShLock()
         res = obj.refresh_token(self.refresh_token)
+        # ShLock keeps the legacy convention of returning API exceptions rather
+        # than raising them.  Do not turn the actual TTLock error into a
+        # misleading "object is not subscriptable" TypeError below.
+        if isinstance(res, Exception):
+            raise res
         self.token = res["access_token"]
         self.refresh_token = res["refresh_token"]
         self.expire = res["expires_in"]
