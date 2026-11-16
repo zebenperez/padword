@@ -79,12 +79,17 @@ def autoremove_obj(request):
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
 
-        # This generic endpoint is used by the projects list.  Supervisors can
-        # edit every project but must never be able to remove one, including by
-        # calling the endpoint directly instead of using the visible UI.
-        if ((app, model) in {("web", "project"), ("web", "lock")}
+        # The generic endpoint must enforce the policy itself: hiding a button
+        # is not enough because this URL can be called directly.
+        is_manager_admin = request.user.groups.filter(
+            name__in=("project_manager_admin", "manager_admin")
+        ).exists()
+        protected_for_supervisor = (app, model) in {("web", "project"), ("web", "lock")}
+        protected_for_manager_admin = (app, model) == ("web", "company")
+        if ((protected_for_supervisor
                 and is_project_manager_admin(request.user)
-                and not request.user.groups.filter(name='admins').exists()):
+                and not request.user.groups.filter(name='admins').exists())
+                or (protected_for_manager_admin and is_manager_admin)):
             return HttpResponse("Deletion is not permitted.", status=403)
 
         obj = get_or_none_str(app, model, obj_id)

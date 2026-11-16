@@ -1626,6 +1626,13 @@ def company_form(request):
 
 @group_required("admins")
 def company_remove(request):
+    # This is the legacy company-delete endpoint.  Keep the server-side check
+    # in sync with autoremove_obj, since either URL can be requested directly.
+    if request.user.groups.filter(
+            name__in=("project_manager_admin", "manager_admin")
+    ).exists():
+        return HttpResponseForbidden("Deletion is not permitted.")
+
     obj = get_or_none(Company, request.GET["obj_id"]) if "obj_id" in request.GET else None
     if obj != None:
         obj.delete()
