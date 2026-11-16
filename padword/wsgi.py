@@ -14,3 +14,6 @@ from django.core.wsgi import get_wsgi_application
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'padword.settings')
 
 application = get_wsgi_application()
+
+# Keep this module as the explicit reload boundary for the Apache mod_wsgi
+# daemon that serves the development site.

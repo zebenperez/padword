@@ -43,8 +43,10 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'rest_framework.authtoken',
+    'drf_spectacular',
     'web',
     'vehicle_access',
+    'pos',
     'guest',
     'bookings',
     'contents',
@@ -167,6 +169,26 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.TokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Padword API',
+    'DESCRIPTION': 'API de integración de Padword.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'SECURITY': [{'TokenAuth': []}],
+    'APPEND_COMPONENTS': {
+        'securitySchemes': {
+            'TokenAuth': {
+                'type': 'apiKey',
+                'in': 'header',
+                'name': 'Authorization',
+                'description': 'Usa el formato `Token <token>`.',
+            },
+        },
+    },
 }
 
 # Server-to-server provisioning of projects in Padword Integrations.  Set both
@@ -201,6 +223,10 @@ LOGGING = {
             'format': '{levelname} {asctime} {name}->{funcName} {message}',
             'style': '{',
         },
+        'rest_api': {
+            'format': '{levelname} {asctime} {name}->{funcName} IP={ip} {message}',
+            'style': '{',
+        },
         'simple': {
             'format': '{levelname} {message}',
             'style': '{',
@@ -217,6 +243,23 @@ LOGGING = {
             'filename': LOG_FILENAME,
             'formatter': 'verbose',
         },
+        'rest_api_console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'rest_api',
+            'filters': ['rest_api_request_ip'],
+        },
+        'rest_api_file': {
+            'level': DEBUG_LEVEL,
+            'class': 'logging.FileHandler',
+            'filename': LOG_FILENAME,
+            'formatter': 'rest_api',
+            'filters': ['rest_api_request_ip'],
+        },
+    },
+    'filters': {
+        'rest_api_request_ip': {
+            '()': 'rest_api.logging.RequestIPFilter',
+        },
     },
     'loggers': {
         # Records uncaught HTTP errors (including 500 responses) while
@@ -227,9 +270,9 @@ LOGGING = {
             'propagate': False,
         },
         'rest_api': {
-            'handlers': ['file', 'console'],
+            'handlers': ['rest_api_file', 'rest_api_console'],
             'level': DEBUG_LEVEL,
-            'propagate': True,
+            'propagate': False,
         },
         'padword': {
             'handlers': ['file', 'console'],

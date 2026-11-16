@@ -1,0 +1,17 @@
+{% load i18n %}
+<style>
+    .project-uuid-modal .modal-dialog { width:calc(100% - 2rem); max-width:430px !important; }
+    .project-uuid-modal .modal-content { width:100%; min-height:0; }
+    .project-uuid-modal .modal-body { padding:.75rem 1rem !important; }
+    .project-uuid-modal .modal-footer { min-height:0; }
+</style>
+<div class="modal fade project-uuid-modal" id="project-uuid-modal-{{ item.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content">
+        <div class="modal-header py-2 px-3"><h6 class="modal-title mb-0">{% trans 'Project UUID' %}</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body p-3"><input id="project-uuid-value-{{ item.id }}" class="form-control form-control-sm" value="{{ item.uuid }}" readonly></div>
+        <div class="modal-footer py-2 px-3 gap-1">
+            <button type="button" class="btn btn-sm btn-primary" onclick="var field=document.getElementById('project-uuid-value-{{ item.id }}'); field.select(); document.execCommand('copy'); this.textContent='{% trans 'Copied' %}';">{% trans 'Copy' %}</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">{% trans 'Close' %}</button>
+        </div>
+    </div></div>
+</div>

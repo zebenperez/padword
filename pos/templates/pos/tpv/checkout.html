@@ -1,0 +1,45 @@
+{% extends "pos/tpv/base.html" %}
+{% load i18n %}
+
+{% block central_content %}
+<style>
+    .tpv-checkout-workspace { min-height:100vh; padding:clamp(1rem,3vw,2.5rem); background:radial-gradient(circle at top right,#e2f0fb 0,transparent 30rem),#f5f8fb; }
+    .tpv-checkout-shell { max-width:980px; margin:0 auto; }
+    .tpv-checkout-topbar { display:flex; align-items:center; gap:1rem; padding:1rem 1.25rem; background:rgba(255,255,255,.9); border:1px solid #e4ebf1; border-radius:16px; box-shadow:0 .25rem 1rem rgba(27,57,83,.06); }
+    .tpv-back { width:42px; height:42px; flex:0 0 42px; display:grid; place-items:center; padding:0; border-radius:10px; }
+    .tpv-checkout-topbar h1 { margin:0; color:#1e3549; font-size:1rem; font-weight:750; }
+    .tpv-checkout-topbar small { color:#748494; font-size:.78rem; }
+    .tpv-checkout-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,390px); gap:1.25rem; padding-top:clamp(1.25rem,3vw,2.5rem); }
+    .tpv-checkout-card { border:1px solid #e0e9ef; border-radius:16px; background:#fff; box-shadow:0 .35rem 1rem rgba(28,59,85,.06); }
+    .tpv-checkout-card header { padding:1rem 1.15rem; border-bottom:1px solid #e9eff3; }
+    .tpv-checkout-card h2 { margin:0; color:#233a4e; font-size:1rem; font-weight:750; }
+    .tpv-payment-list { padding:0 1.15rem; }
+    .tpv-payment-line { display:flex; justify-content:space-between; gap:1rem; padding:.85rem 0; border-bottom:1px solid #edf1f4; color:#526979; font-size:.86rem; }
+    .tpv-payment-line strong { color:#2c465b; }
+    .tpv-summary { padding:1.15rem; }
+    .tpv-summary-row { display:flex; justify-content:space-between; gap:1rem; padding:.45rem 0; color:#667b8b; font-size:.87rem; }
+    .tpv-summary-row strong { color:#263f55; }
+    .tpv-summary-pending { margin-top:.65rem; padding-top:1rem; border-top:1px solid #e6eef3; font-size:1rem; font-weight:750; }
+    .tpv-summary-pending strong { color:#1d5e8e; font-size:1.35rem; }
+    .tpv-form-card { padding:1.25rem; }
+    .tpv-form-card .form-select, .tpv-form-card .form-control { min-height:50px; border-radius:9px; }
+    .tpv-form-card label { color:#435b6e; font-size:.82rem; font-weight:700; }
+    .tpv-collect { min-height:52px; border-radius:9px; font-size:.92rem; font-weight:750; }
+    .tpv-complete { padding:clamp(2rem,5vw,4rem) 1.5rem; text-align:center; }
+    .tpv-complete-icon { width:76px; height:76px; display:grid; place-items:center; margin:0 auto 1.25rem; border-radius:50%; color:#208053; background:#e7f6ed; font-size:2rem; }
+    .tpv-complete h2 { color:#244c3b; font-size:1.5rem; font-weight:750; }
+    .tpv-complete-total { margin:1.25rem auto; padding:1rem; max-width:280px; border-radius:10px; color:#256142; background:#f1faf4; font-size:1.35rem; font-weight:800; }
+    .tpv-next { min-height:50px; border-radius:9px; font-weight:750; }
+    @media (max-width:767.98px) { .tpv-checkout-workspace { padding:1rem; } .tpv-checkout-topbar { padding:.8rem; border-radius:13px; } .tpv-checkout-grid { grid-template-columns:1fr; } .tpv-fullscreen { bottom:.75rem; right:.75rem; } }
+</style>
+<div class="tpv-checkout-workspace"><div class="tpv-checkout-shell">
+    <header class="tpv-checkout-topbar"><a class="btn btn-outline-secondary tpv-back" href="{% if completed %}{% if order.service_table_id %}{% url 'pos:tpv-tables' project.uuid order.sales_point.uuid %}{% else %}{% url 'pos:tpv-sales-points' project.uuid %}{% endif %}{% else %}{% url 'pos:tpv-order' project.uuid order.uuid %}{% endif %}" aria-label="{% trans 'Volver' %}"><i class="fas fa-arrow-left"></i></a><div><h1>{{ order.sales_point.name }}{% if order.service_table %} · {{ order.service_table.name }}{% endif %}</h1><small>{% trans "Cobro de ticket" %}{% if order.receipt_number %} · #{{ order.receipt_number }}{% endif %}</small></div></header>
+    {% if completed %}
+        <section class="tpv-checkout-card tpv-complete mt-4"><div class="tpv-complete-icon"><i class="fas fa-check"></i></div><h2>{% trans "Ticket cobrado" %}</h2><p class="text-secondary mb-0">{% trans "La comanda se ha cerrado correctamente." %}</p><div class="tpv-complete-total">{{ order.total|floatformat:2 }} {{ order.currency }}</div><div class="d-flex justify-content-center flex-wrap gap-2"><a class="btn btn-outline-secondary tpv-next px-4" target="_blank" href="{% url 'pos:tpv-receipt' project.uuid order.uuid %}"><i class="fas fa-print me-2"></i>{% trans "Imprimir ticket" %}</a><a class="btn btn-primary tpv-next px-4" href="{% if order.service_table_id %}{% url 'pos:tpv-tables' project.uuid order.sales_point.uuid %}{% else %}{% url 'pos:tpv-sales-points' project.uuid %}{% endif %}"><i class="fas fa-plus me-2"></i>{% trans "Nueva comanda" %}</a></div></section>
+    {% else %}
+        <div class="tpv-checkout-grid"><section class="tpv-checkout-card"><header><h2><i class="fas fa-receipt me-2 text-primary"></i>{% trans "Resumen del cobro" %}</h2></header><div class="tpv-payment-list">{% for payment in payments %}<div class="tpv-payment-line"><span>{{ payment.method_name }}</span><strong>{{ payment.amount|floatformat:2 }} {{ order.currency }}</strong></div>{% empty %}<p class="text-secondary small py-3 mb-0">{% trans "Aún no se ha registrado ningún pago." %}</p>{% endfor %}</div><div class="tpv-summary"><div class="tpv-summary-row"><span>{% trans "Total ticket" %}</span><strong>{{ order.total|floatformat:2 }} {{ order.currency }}</strong></div><div class="tpv-summary-row"><span>{% trans "Cobrado" %}</span><strong>{{ order.payment_total|floatformat:2 }} {{ order.currency }}</strong></div><div class="tpv-summary-row tpv-summary-pending"><span>{% trans "Pendiente" %}</span><strong>{{ order.balance|floatformat:2 }} {{ order.currency }}</strong></div></div></section>
+            <section class="tpv-checkout-card tpv-form-card"><h2 class="mb-4">{% trans "Registrar pago" %}</h2><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}<div class="mb-3"><label class="form-label" for="{{ form.payment_method.id_for_label }}">{{ form.payment_method.label }}</label>{{ form.payment_method }}{{ form.payment_method.errors }}</div><div class="mb-4"><label class="form-label" for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label><div class="input-group">{{ form.amount }}<span class="input-group-text">{{ order.currency }}</span></div>{{ form.amount.errors }}</div><button class="btn btn-primary w-100 tpv-collect" type="submit"><i class="fas fa-check-circle me-2"></i>{% trans "Registrar cobro" %}</button><p class="text-secondary small text-center mt-3 mb-0">{% trans "Puedes registrar pagos parciales hasta completar el ticket." %}</p></form></section>
+        </div>
+    {% endif %}
+</div></div>
+{% endblock central_content %}

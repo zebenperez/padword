@@ -22,6 +22,7 @@ urlpatterns = [
     path('guests/stripe-update/', views.guest_stripe_update, name='guest-stripe-update'),
 
     path('guests/project/', views.guests_by_project, name='guests-by-project'),
+    path('guests/project/list/', views.guest_list_by_project, name='guest-list-by-project'),
     #path('guests/project/<int:page>/', views.guests_by_project, name='guests-by-project-page'),
     #path('guests/project/<int:page>/<int:rows>', views.guests_by_project, name='guests-by-project-page'),
     path('guests/project/page-rows/<int:page>/', views.guests_by_project_page_rows, name='guests-by-project-page-rows'),

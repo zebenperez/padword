@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, User
 from django.core import serializers
 from django.core.paginator import Paginator
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -13,7 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, update_cron, get_int, translate2, get_random_str
-from padword.decorators import group_required
+from padword.decorators import group_required, is_project_manager_admin
 from guest.models import Regime, ProjectRegime, GuestType, Guest, GuestStripe
 from guest.wristband_models import Wristband, WristbandAccessZone, WristbandAccessZoneTimes, WristbandAccessPoint
 from sensibo.models import ProjectSensiboUser
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 
-@group_required("admins", "projects", "categories", "guests", "project_admin", "project_locks", "project_manager", "project_subadmin", "project_satadmin")
+@group_required("admins", "projects", "categories", "guests", "project_admin", "project_locks", "project_manager", "project_manager_admin", "project_subadmin", "project_satadmin")
 def index(request, chk=None):
     if request.user.groups.filter(name='guests').exists():
         return redirect('pwa-index')
@@ -67,6 +67,9 @@ def index(request, chk=None):
 
     if request.user.groups.filter(name='project_manager').exists():
         return redirect('projects-manager')
+
+    if request.user.groups.filter(name='project_manager_admin').exists():
+        return redirect('projects-manager-admin')
 
     if request.user.groups.filter(name='project_locks').exists():
         return redirect('projects-locks')
@@ -678,6 +681,14 @@ def _get_or_create_integration_api_credentials(project, link):
     return username, password
 
 
+def _integration_return_to_project(request, project):
+    """Return to the workspace that initiated integration provisioning."""
+    route_name = request.POST.get('return_route')
+    if route_name == 'projects-manager-admin-details':
+        return redirect(route_name, obj_id=project.id, current_tab='integrations')
+    return redirect('project-details', obj_id=project.id, current_tab='integrations')
+
+
 @group_required("admins")
 @require_POST
 def project_provision_integrations(request, obj_id):
@@ -699,7 +710,7 @@ def project_provision_integrations(request, obj_id):
         link.last_error = 'Padword Integrations is not configured.'
         link.save(update_fields=['status', 'last_error', 'updated_at'])
         messages.error(request, _('Padword Integrations is not configured.'))
-        return redirect('project-details', obj_id=project.id, current_tab='integrations')
+        return _integration_return_to_project(request, project)
 
     api_username, api_password = _get_or_create_integration_api_credentials(project, link)
     payload = _integration_provision_payload(project)
@@ -744,7 +755,7 @@ def project_provision_integrations(request, obj_id):
         link.save(update_fields=['status', 'last_error', 'updated_at'])
         logger.warning('Integrations provisioning failed for project %s: %s', project.uuid, exc)
         messages.error(request, _('The project could not be created in Padword Integrations. You can retry.'))
-        return redirect('project-details', obj_id=project.id, current_tab='integrations')
+        return _integration_return_to_project(request, project)
 
     link.remote_project_id = remote_id
     link.remote_project_uuid = remote_uuid
@@ -756,11 +767,13 @@ def project_provision_integrations(request, obj_id):
         'last_synced_at', 'updated_at',
     ])
     messages.success(request, _('Project created in Padword Integrations.'))
-    return redirect('project-details', obj_id=project.id, current_tab='integrations')
+    return _integration_return_to_project(request, project)
 
 
 @group_required("admins")
 def project_remove(request):
+    if is_project_manager_admin(request.user) and not request.user.groups.filter(name='admins').exists():
+        return HttpResponseForbidden(_('Project supervisors cannot delete projects.'))
     company_id = get_param(request.GET, "company_id", None)
     obj = get_or_none(Project, request.GET["obj_id"]) if "obj_id" in request.GET else None
     if obj != None:
@@ -1137,15 +1150,24 @@ def project_set_lock_schedule(request):
         user_lock = get_or_none(ProjectLockUser, get_param(request.GET, "obj_id"))
         project_uuid = get_param(request.GET, "project_uuid")
         time = get_param(request.GET, "time")
+        if user_lock is None or not project_uuid:
+            return HttpResponse("Error: lock user or project not found.", status=400)
+        if time != "-1":
+            try:
+                scheduled_time = datetime.datetime.strptime(time, "%H:%M").time()
+            except (TypeError, ValueError):
+                return HttpResponse("Error: a valid time is required.", status=400)
+            hour = str(scheduled_time.hour)
+            minute = str(scheduled_time.minute)
+        else:
+            hour = "-1"
+            minute = "-1"
 
         user_lock.time_schedule_tasks = time
         user_lock.save()
 
         function = "locks_tasks_schedule"
-        
-        hour = time.split(":")[0] if time != "-1" else time
-        minute = time.split(":")[1] if time != "-1" else time
-        update_cron(hour.lstrip("0"), minute.lstrip("0"), function, project_uuid)
+        update_cron(hour, minute, function, project_uuid)
         return HttpResponse("Saved!")
     except Exception as e:
         print (show_exc(e))

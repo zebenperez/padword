@@ -1,4 +1,16 @@
-{% load i18n %}
+{% load i18n padword_tags %}
+
+<style>
+    .project-actions-trigger { width:34px; height:34px; padding:0; border:1px solid transparent !important; border-radius:50%; color:#5f6b7a; background:transparent; }
+    .project-actions-trigger:hover, .project-actions-trigger:focus { color:#1f3b5b; background:#eef3f8; box-shadow:none; }
+    .project-actions-menu { min-width:240px; padding:.45rem; border:1px solid #e4e9ef; border-radius:10px; box-shadow:0 .6rem 1.5rem rgba(25, 48, 72, .14); }
+    .project-actions-menu .dropdown-item { display:flex; align-items:center; min-height:36px; border-radius:6px; padding:.5rem .65rem; color:#354052; font-size:.84rem; font-weight:500; }
+    .project-actions-menu .dropdown-item:hover, .project-actions-menu .dropdown-item:focus { background:#eef4fa; color:#183b5a; }
+    .project-actions-menu .dropdown-item i { width:1.25rem; text-align:center; color:#6a7d90; }
+    .project-actions-menu .dropdown-item.text-danger i { color:inherit; }
+    .project-actions-menu .dropdown-divider { margin:.4rem .2rem; }
+    .project-actions-menu .menu-section { padding:.45rem .65rem .25rem; color:#8a97a5; font-size:.66rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+</style>
 
 <table class="table table-striped table-hover" id="main-table">
     <thead>
@@ -27,43 +39,37 @@
             </td>
             {% comment %} <td>{{ item.get_devices | length }}</td> {% endcomment %} 
             <td class="text-end">
-                {% if item.lock_access_token != "" %}
-                    <a class="btn btn-xs" href="{% url 'keycards-add-multiple' item.uuid %}" title="{% trans 'Cards' %}">
-                        <i class="fas fa-credit-card"></i></a>
-                    <a class="btn btn-xs" href="{% url 'locks-by-project' item.id %}" title="{% trans 'Locks' %}">
-                        <i class="fas fa-key"></i></a>
-                    <a class="btn btn-xs" href="{% url 'gateways-by-project' item.id %}" title="{% trans 'Gateways' %}">
-                        <i class="fas fa-signal"></i></a>
-                    <a class="btn btn-xs" href="{% url 'ekeys-by-project' item.id %}" title="{% trans 'eKeys' %}">
-                        <i class="fas fa-user-lock"></i></a>
-                    <a class="btn btn-xs" href="{% url 'locks-groups-by-project' item.id %}" title="{% trans 'Lock groups' %}">
-                        <i class="fas fa-layer-group"></i></a>
-
-                    <a class="btn btn-xs pointer ark" title="{%trans "Refrescar Token"%}" data-modal="True"
-                        data-url="{% url "project-user-refresh-token" %}" data-target-modal="common-modal" data-obj_id="{{item.id}}" 
-                        data-confirm="{%trans "Esta seguro/a de que desea actualizar el token?"%}"> <i class="fas fa-sync"></i></a>
-                {% endif %}
-                {% if item.sensibo_api_key != "" %}
-                    <a class="btn btn-xs" href="{% url 'sensibo-device-by-project' item.id %}" title="{% trans 'Sensibo device' %}">
-                        <i class="fas fa-wind"></i></a>
-                {% endif %}
- 
-                <a class="btn" href="#" onclick='alert("{{item.uuid}}"); return False' title="{% trans 'Finger print' %}">
-                    <i class="fas fa-fingerprint"></i></a>
-                {% if item.uuid %}
-                    <a class="btn btn-xs" href="{% url 'categories-by-project' item.uuid|slugify %}" title="{% trans 'Categories' %}">
-                        <i class="fas fa-project-diagram"></i></a>
-                {% endif %}
-                <a class="btn btn-xs" href="{% url 'project-pwa-list' item.uuid %}" title="{% trans 'Create PWA' %}">
-                    <i class="fas fa-wrench"></i></a>
-                <a class="btn btn-sm" href="{% url "project-details" item.id %}" title="{% trans "Details" %}"> <i class="fas fa-edit"></i></a>  
-                {%comment%}
-                <a class="btn btn-xs ark" data-url="{% url "project-form" %}" data-target-modal="common-modal" 
-                    data-obj_id="{{item.id}}" data-company_id="{{company.id}}" title="{% trans 'Edit' %}"><i class="fas fa-edit"></i></a>  
-                {%endcomment%}
-                <a class="btn btn-sm autoremove" data-model-name="web.project" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" 
-                    data-target="row_{{item.id}}" data-confirm="{% trans "Are you sure to remove this element?" %}"
-                    data-company_id="{{company.id}}" title="{% trans 'Remove' %}"><i class="fas fa-trash"></i></a>
+                <div class="dropdown d-inline-block">
+                    <button class="btn btn-sm project-actions-trigger" type="button" id="project-actions-{{ item.id }}" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{% trans 'Acciones del proyecto' %}" title="{% trans 'Acciones del proyecto' %}"><i class="fas fa-ellipsis-v"></i></button>
+                    <ul class="dropdown-menu dropdown-menu-end project-actions-menu" aria-labelledby="project-actions-{{ item.id }}">
+                        {% if item.lock_access_token != "" or item.sensibo_api_key != "" %}<li class="menu-section">{% trans "Operación" %}</li>{% endif %}
+                        {% if item.lock_access_token != "" %}
+                            <li><a class="dropdown-item" href="{% url 'keycards-add-multiple' item.uuid %}"><i class="fas fa-credit-card fa-fw me-2"></i>{% trans "Tarjetas" %}</a></li>
+                            <li><a class="dropdown-item" href="{% url 'locks-by-project' item.id %}"><i class="fas fa-key fa-fw me-2"></i>{% trans "Cerraduras" %}</a></li>
+                            <li><a class="dropdown-item" href="{% url 'gateways-by-project' item.id %}"><i class="fas fa-signal fa-fw me-2"></i>{% trans "Gateways" %}</a></li>
+                            <li><a class="dropdown-item" href="{% url 'ekeys-by-project' item.id %}"><i class="fas fa-user-lock fa-fw me-2"></i>{% trans "Llaves digitales" %}</a></li>
+                            <li><a class="dropdown-item" href="{% url 'locks-groups-by-project' item.id %}"><i class="fas fa-layer-group fa-fw me-2"></i>{% trans "Grupos de cerraduras" %}</a></li>
+                            <li><a class="dropdown-item pointer ark" data-modal="True" data-url="{% url "project-user-refresh-token" %}" data-target-modal="common-modal" data-obj_id="{{item.id}}" data-confirm="{%trans "Esta seguro/a de que desea actualizar el token?"%}"><i class="fas fa-sync fa-fw me-2"></i>{% trans "Actualizar token" %}</a></li>
+                        {% endif %}
+                        {% if item.sensibo_api_key != "" %}<li><a class="dropdown-item" href="{% url 'sensibo-device-by-project' item.id %}"><i class="fas fa-wind fa-fw me-2"></i>{% trans "Dispositivos Sensibo" %}</a></li>{% endif %}
+                        {% if item.lock_access_token != "" or item.sensibo_api_key != "" %}<li><hr class="dropdown-divider"></li>{% endif %}
+                        <li class="menu-section">{% trans "Configuración" %}</li>
+                        <li><a class="dropdown-item" href="{% url 'categories-by-project' item.uuid|slugify %}"><i class="fas fa-project-diagram fa-fw me-2"></i>{% trans "Categorías actuales" %}</a></li>
+                        <li><a class="dropdown-item" href="{% url 'project-pwa-list' item.uuid %}"><i class="fas fa-wrench fa-fw me-2"></i>{% trans "PWAs" %}</a></li>
+                        {% if user|in_group:'admins' or user.is_superuser %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'pos:project-catalog' item.uuid %}"><i class="fas fa-cash-register fa-fw me-2"></i>{% trans "Catálogo POS 2" %}</a></li>
+                            <li><a class="dropdown-item" href="{% url 'pos:project-sales-points' item.uuid %}"><i class="fas fa-store fa-fw me-2"></i>{% trans "Puntos de venta POS 2" %}</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                        {% endif %}
+                        <li class="menu-section">{% trans "Administración" %}</li>
+                        <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#project-uuid-modal-{{ item.id }}"><i class="fas fa-fingerprint fa-fw me-2"></i>{% trans "Ver UUID" %}</a></li>
+                        <li><a class="dropdown-item" href="{% url "project-details" item.id %}"><i class="fas fa-edit fa-fw me-2"></i>{% trans "Editar proyecto" %}</a></li>
+                        {% if not user|in_group:"project_manager_admin" %}
+                            <li><a class="dropdown-item text-danger autoremove" data-model-name="web.project" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" data-target="row_{{item.id}}" data-confirm="{% trans "Are you sure to remove this element?" %}" data-company_id="{{company.id}}"><i class="fas fa-trash fa-fw me-2"></i>{% trans "Eliminar proyecto" %}</a></li>
+                        {% endif %}
+                    </ul>
+                </div>
                 {%comment%}
                     <a class="btn btn-xs ark" data-url="{% url "project-upload-json" %}" data-target-modal="common-modal" 
                         data-obj_id="{{item.id}}" data-company_id="{{company.id}}" title="{%trans 'Upload'%}"><i class="fas fa-upload"></i></a>  
@@ -79,6 +85,7 @@
         {% endfor %}
     </tbody>
 </table>
+{% for item in items %}{% include 'web/components/project-uuid-modal.html' with item=item %}{% endfor %}
 {% include "foot_paginator.html" with items=items page_url=page_url rows=items.paginator.per_page columns=4 %}
 <script>
     $("#main-table").tablesorter();

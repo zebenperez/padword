@@ -3,11 +3,11 @@
 
 <div class="row justify-center">
     <div class="col-2 offset-4 text-center">
-        <a class="btn btn-primary pointer ark" data-url="{% url "projects-manager-user-token" %}" data-target="span-token" 
+        <a class="btn btn-primary pointer ark" data-url="{% if is_project_manager_admin_workspace %}{% url "projects-manager-admin-user-token" %}{% else %}{% url "projects-manager-user-token" %}{% endif %}" data-target="span-token"
             data-obj_id="{{user_lock.id}}"> {% trans "Get token" %}</a>
     </div>
     <div class="col-2 text-center">
-        <a class="btn btn-primary pointer ark" data-url="{% url "projects-manager-user-refresh-token" %}" data-target="span-token" 
+        <a class="btn btn-primary pointer ark" data-url="{% if is_project_manager_admin_workspace %}{% url "projects-manager-admin-user-refresh-token" %}{% else %}{% url "projects-manager-user-refresh-token" %}{% endif %}" data-target="span-token"
             data-obj_id="{{obj.id}}"> {% trans "Refresh token" %}</a>
     </div>
     <div class="col-3 offset-1">
@@ -42,7 +42,7 @@
             onchange="$('#btn-time').data('time', $(this).val())"/>
     </div>
     <div class="col-1">
-        <a id="btn-time" class="btn btn-sm ark" data-url="{%url "project-set-lock-schedule"%}" data-target="" data-time="" 
+        <a id="btn-time" class="btn btn-sm ark lock-schedule-save" data-url="{%url "project-set-lock-schedule"%}" data-target="" data-time=""
             data-obj_id="{{user_lock.id}}" data-project_uuid="{{obj.uuid}}"> <i class="fas fa-chevron-right"></i></a>
     </div>
     <div class="col-3">

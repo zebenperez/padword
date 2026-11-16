@@ -1,9 +1,9 @@
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect
 from django.utils.translation import ugettext_lazy as _ 
 
 from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, get_random_str
-from padword.decorators import group_required
+from padword.decorators import group_required, is_project_manager_admin
 from .models import *
 from .models_lock import *
 from .lock_lib import ShLock
@@ -113,6 +113,8 @@ def lock_group_add(request):
 
 @group_required("admins")
 def lock_group_remove(request):
+    if is_project_manager_admin(request.user) and not request.user.groups.filter(name='admins').exists():
+        return HttpResponseForbidden(_('Project supervisors cannot delete lock groups.'))
     obj = get_or_none(LockGroup, request.GET["obj_id"]) if "obj_id" in request.GET else None
     if obj != None:
         Room.objects.filter(lock_group_uuid=obj.uuid).update(lock_group_uuid='')
@@ -124,6 +126,8 @@ def lock_group_remove(request):
 
 @group_required("admins")
 def lock_group_remove_by_id(request):
+    if is_project_manager_admin(request.user) and not request.user.groups.filter(name='admins').exists():
+        return HttpResponseForbidden(_('Project supervisors cannot delete lock groups.'))
     try:
         group_id = get_param(request.GET, "group_id")
         project = get_or_none(Project, request.GET["project_uuid"], "uuid")

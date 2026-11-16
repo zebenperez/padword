@@ -19,10 +19,13 @@ from django.urls import path, include
 from django.views.generic import RedirectView
 from web.views import ServiceWorker
 from padword.views import preview_server_error
+from guest.short_link_views import guest_access_short
 
 
 urlpatterns = [
     path('', RedirectView.as_view(pattern_name='projects')),
+    # Keep the former route so links already shared with guests keep working.
+    path('a/<str:code>/', guest_access_short, name='guest-access-short'),
     path('web/', include('web.urls')),
     path('admin/', admin.site.urls),
     path('guest/', include('guest.urls')),
@@ -32,6 +35,7 @@ urlpatterns = [
     path('sensibo/', include('sensibo.urls'), name="sensibo"),
     path('connector/', include('connector.urls'), name="connector"),
     path('vehicle-access/', include('vehicle_access.urls')),
+    path('pos/', include('pos.urls')),
     path('rest-api/', include('rest_api.urls'), name="rest_api"),
 #    path('chat/', include('chat.urls')),
 
@@ -44,6 +48,13 @@ urlpatterns = [
     path('serviceworker.js', ServiceWorker, name="serviceworker"),
     path("i18n/", include("django.conf.urls.i18n")),
     path('_preview/error-500/', preview_server_error, name='preview-error-500'),
+    # The project slug is descriptive; the random code remains the credential
+    # that identifies the link.  This also keeps links valid after a rename.
+    path(
+        '<slug:project_slug>/<str:code>/',
+        guest_access_short,
+        name='guest-access-short-project',
+    ),
 ]
 
 from django.conf import settings

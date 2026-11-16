@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from guest.models import Guest, GuestLockLog
-from padword.decorators import group_required
+from padword.decorators import group_required, is_project_manager_admin
 from web.models import Project
 from web.models_lock import Lock
 
@@ -64,7 +64,11 @@ def _get_project_for_pwa_management(request, project_uuid):
     superusers retain their existing global access.
     """
     project = get_object_or_404(Project, uuid=project_uuid)
-    is_admin = request.user.is_superuser or request.user.groups.filter(name='admins').exists()
+    is_admin = (
+        request.user.is_superuser
+        or request.user.groups.filter(name='admins').exists()
+        or is_project_manager_admin(request.user)
+    )
     if not is_admin and project.manager_id != request.user.id:
         raise PermissionDenied
     return project

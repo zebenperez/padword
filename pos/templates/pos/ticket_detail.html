@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load i18n padword_tags %}
+
+{% block second_menu %}{% get_second_menu request.user %}{% endblock second_menu %}
+
+{% block central_content %}
+<style>
+    .pos-ticket-detail { max-width:1000px; }
+    .pos-ticket-detail .ticket-card { border:1px solid #e1e9ef; border-radius:12px; }
+    .pos-ticket-detail .ticket-summary { border-radius:10px; background:#f5f9fb; }
+    .pos-ticket-detail .ticket-line { padding:.8rem 0; border-bottom:1px solid #edf1f3; }
+    .pos-ticket-detail .ticket-line:last-child { border-bottom:0; }
+    .pos-ticket-detail .ticket-total { color:#1c5d8e; font-size:1.35rem; font-weight:750; }
+</style>
+<div class="content mt-3 pos-ticket-detail">
+    {% include "pos/_project_navigation.html" with project_uuid=project.uuid active_section="tickets" %}
+    <div class="toolbar-content d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h2 class="b-right mb-0">{% trans "Ticket" %} #{{ order.receipt_number }}</h2><small class="text-secondary">{{ project.name }} · {{ order.paid_at|date:"d/m/Y H:i" }}</small></div><div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'pos:project-tickets' project.uuid %}"><i class="fas fa-arrow-left"></i> {% trans "Tickets" %}</a><a class="btn btn-primary" target="_blank" href="{% url 'pos:project-ticket-print' project.uuid order.uuid %}"><i class="fas fa-print"></i> {% trans "Imprimir" %}</a></div></div>
+    <div class="row mt-3"><div class="col-lg-8 mb-3"><section class="card ticket-card"><div class="card-header bg-white"><strong>{% trans "Productos" %}</strong></div><div class="card-body">{% for line in lines %}<div class="ticket-line d-flex justify-content-between gap-3"><div><strong>{{ line.quantity|floatformat:2 }} × {{ line.product_name }}</strong><small class="d-block text-secondary">{{ line.unit_price|floatformat:2 }} {{ order.currency }}</small></div><strong>{{ line.total|floatformat:2 }} {{ order.currency }}</strong></div>{% endfor %}</div></section></div><div class="col-lg-4 mb-3"><section class="card ticket-card"><div class="card-header bg-white"><strong>{% trans "Resumen" %}</strong></div><div class="card-body"><dl class="row small mb-3"><dt class="col-6">{% trans "Punto de venta" %}</dt><dd class="col-6">{{ order.sales_point.name }}</dd><dt class="col-6">{% trans "Mesa" %}</dt><dd class="col-6">{{ order.service_table.name|default:'—' }}</dd><dt class="col-6">{% trans "Camarero" %}</dt><dd class="col-6">{{ order.paid_by|default:'—' }}</dd></dl><div class="ticket-summary p-3">{% for payment in payments %}<div class="d-flex justify-content-between small mb-2"><span>{{ payment.method_name }}</span><strong>{{ payment.amount|floatformat:2 }} {{ order.currency }}</strong></div>{% endfor %}<div class="d-flex justify-content-between align-items-center border-top pt-3 mt-2"><strong>{% trans "Total" %}</strong><strong class="ticket-total">{{ order.total|floatformat:2 }} {{ order.currency }}</strong></div></div></div></section></div></div>
+</div>
+{% endblock central_content %}

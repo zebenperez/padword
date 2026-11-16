@@ -3,7 +3,7 @@
 from django.urls import include, path
 from . import views, auto_views, room_views, card_views, lock_views, lock_user_views, lock_group_views 
 from . import gateway_views, ekey_views, box_views, lock_cron_views, project_admin_views, project_lock_views, project_manager_views
-from . import project_subadmin_views, project_satadmin_views
+from . import project_subadmin_views, project_satadmin_views, project_manager_admin_views
 
 urlpatterns = [ 
     #path('index/<slug:chk>/', views.index, name='web-index-new'),
@@ -147,6 +147,19 @@ urlpatterns = [
     path('projects-manager/rooms/remove/', project_manager_views.rooms_remove, name='projects-manager-rooms-remove'),
     path('projects-manager/rooms/multiple/', project_manager_views.rooms_multiple, name='projects-manager-rooms-multiple'),
     path('projects-manager/rooms/multiple-save/', project_manager_views.rooms_multiple_save, name='projects-manager-rooms-multiple-save'),
+
+    #--------------------- Projects Manager Admin--------------------
+    path('projects-manager-admin/', project_manager_admin_views.projects, name='projects-manager-admin'),
+    path('projects-manager-admin/page-rows/<int:page>/', project_manager_admin_views.projects_page_rows, name='projects-manager-admin-page-rows'),
+    path('projects-manager-admin/page-rows/<int:page>/<int:rows>', project_manager_admin_views.projects_page_rows, name='projects-manager-admin-page-rows'),
+    path('projects-manager-admin/search/', project_manager_admin_views.projects_search, name='projects-manager-admin-search'),
+    path('projects-manager-admin/details/<int:project_id>/users/', project_manager_admin_views.project_users, name='projects-manager-admin-project-users'),
+    path('projects-manager-admin/details/<int:project_id>/users/create/', project_manager_admin_views.project_user_create, name='projects-manager-admin-project-user-create'),
+    path('projects-manager-admin/details/<int:obj_id>/', project_manager_admin_views.projects_details, name='projects-manager-admin-details'),
+    path('projects-manager-admin/details/<int:obj_id>/<slug:current_tab>/', project_manager_admin_views.projects_details, name='projects-manager-admin-details'),
+    path('projects-manager-admin/form/', project_manager_admin_views.projects_form, name='projects-manager-admin-form'),
+    path('projects-manager-admin/user-token/', project_manager_admin_views.project_user_token, name='projects-manager-admin-user-token'),
+    path('projects-manager-admin/user-refresh-token/', project_manager_admin_views.project_user_refresh_token, name='projects-manager-admin-user-refresh-token'),
 
     #--------------------- Projects Locks--------------------
     path('projects-locks/', project_lock_views.projects, name='projects-locks'),

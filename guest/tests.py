@@ -1,6 +1,11 @@
-from django.test import SimpleTestCase, override_settings
+from datetime import timedelta
+from unittest.mock import PropertyMock, patch
 
-from guest.models import Guest
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from guest.models import Guest, GuestAccessLink
 from web.models import Project, Room
 
 
@@ -83,5 +88,109 @@ class InHouseDateFormattingTests(SimpleTestCase):
         date = Guest._format_in_house_date("2026-07-15 12:00:00", project, room)
 
         self.assertEqual(date, "2026-07-15 13:00:00")
+
+
+class GuestAccessLinkTests(TestCase):
+    def setUp(self):
+        self.project = Project.objects.create(
+            uuid='project-short-link', name='Proyecto Corto',
+        )
+        self.guest = Guest.objects.create(
+            UUID='guest-short-link', project_id='project-short-link',
+        )
+
+    def test_generation_is_stable_per_guest_and_target(self):
+        expires_at = timezone.now() + timedelta(days=1)
+        with patch.object(Guest, 'check_out_gmt', new_callable=PropertyMock, return_value=expires_at):
+            first = GuestAccessLink.for_guest(
+                self.guest, GuestAccessLink.Target.LEGACY
+            )
+            second = GuestAccessLink.for_guest(
+                self.guest, GuestAccessLink.Target.LEGACY
+            )
+
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(len(first.code), GuestAccessLink.CODE_LENGTH)
+        self.assertEqual(
+            first.absolute_url,
+            'https://paddev.shidix.es/proyecto-corto/{}/'.format(first.code),
+        )
+
+    def test_resolves_legacy_link_to_the_existing_legacy_route(self):
+        link = GuestAccessLink.objects.create(
+            guest=self.guest,
+            target=GuestAccessLink.Target.LEGACY,
+            code='LegacyCode01',
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+
+        response = self.client.get(reverse(
+            'guest-access-short-project',
+            kwargs={'project_slug': 'proyecto-corto', 'code': link.code},
+        ))
+
+        self.assertRedirects(
+            response,
+            reverse('guest-access-auto', kwargs={'guest_uuid': self.guest.UUID}),
+            fetch_redirect_response=False,
+        )
+        link.refresh_from_db()
+        self.assertIsNotNone(link.last_used_at)
+
+    def test_legacy_a_route_remains_available(self):
+        link = GuestAccessLink.objects.create(
+            guest=self.guest,
+            target=GuestAccessLink.Target.LEGACY,
+            code='OldRouteCode',
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+
+        response = self.client.get(reverse('guest-access-short', kwargs={'code': link.code}))
+
+        self.assertRedirects(
+            response,
+            reverse('guest-access-auto', kwargs={'guest_uuid': self.guest.UUID}),
+            fetch_redirect_response=False,
+        )
+
+    def test_resolves_project_pwa_link_to_the_stable_project_route(self):
+        link = GuestAccessLink.objects.create(
+            guest=self.guest,
+            target=GuestAccessLink.Target.PROJECT_PWA,
+            code='ProjectCode1',
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+
+        response = self.client.get(reverse('guest-access-short', kwargs={'code': link.code}))
+
+        self.assertRedirects(
+            response,
+            reverse('project-pwa-project-access-auto', kwargs={
+                'project_uuid': self.guest.project_id,
+                'guest_uuid': self.guest.UUID,
+            }),
+            fetch_redirect_response=False,
+        )
+
+    def test_expired_and_revoked_links_are_not_resolved(self):
+        expired = GuestAccessLink.objects.create(
+            guest=self.guest,
+            target=GuestAccessLink.Target.LEGACY,
+            code='ExpiredCode1',
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+
+        response = self.client.get(reverse('guest-access-short', kwargs={'code': expired.code}))
+        self.assertEqual(response.status_code, 404)
+
+        revoked = GuestAccessLink.objects.create(
+            guest=self.guest,
+            target=GuestAccessLink.Target.PROJECT_PWA,
+            code='RevokedCode1',
+            expires_at=timezone.now() + timedelta(days=1),
+            revoked_at=timezone.now(),
+        )
+        response = self.client.get(reverse('guest-access-short', kwargs={'code': revoked.code}))
+        self.assertEqual(response.status_code, 404)
 
 # Create your tests here.

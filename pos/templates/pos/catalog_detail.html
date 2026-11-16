@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% load i18n padword_tags %}
+
+{% block second_menu %}{% get_second_menu request.user %}{% endblock second_menu %}
+
+{% block central_content %}
+<style>
+    .pos-catalog .btn,
+    #category-modal .btn,
+    #product-modal .btn,
+    #edit-product-modal .btn {
+        min-height: 38px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .45rem;
+        border-radius: 7px;
+        padding: .5rem .85rem;
+        font-family: inherit;
+        font-size: .82rem;
+        font-weight: 600;
+        letter-spacing: .01em;
+        line-height: 1;
+        white-space: nowrap;
+    }
+    .pos-catalog .toolbar-content { gap: 1rem; }
+    .pos-catalog .toolbar-content > div:last-child { align-items: center; }
+    .pos-catalog .toolbar-content form { display: inline-flex; margin: 0; }
+    .pos-catalog .category-toggle {
+        min-width: 24px;
+        min-height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        font-size: .75rem;
+    }
+    .pos-catalog .category-toggle:hover { background: rgba(0, 0, 0, .06); }
+    .pos-catalog .family-edit {
+        min-width: 28px;
+        min-height: 28px;
+        padding: .3rem;
+        border-color: transparent;
+    }
+    .pos-catalog .family-delete { min-width: 28px; min-height: 28px; padding: .3rem; border-color: transparent; }
+    .pos-catalog .list-group-item { min-height: 44px; }
+    .pos-catalog .table td,
+    .pos-catalog .table th { vertical-align: middle; }
+    .pos-catalog .table .btn {
+        min-width: 34px;
+        min-height: 34px;
+        padding: .4rem;
+    }
+    .pos-catalog .product-actions {
+        display: inline-flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .35rem;
+        white-space: nowrap;
+    }
+    .pos-catalog .badge { font-size: .7rem; font-weight: 600; }
+    #category-modal .modal-footer,
+    #product-modal .modal-footer,
+    #edit-product-modal .modal-footer { gap: .5rem; }
+</style>
+<div class="content mt-3 pos-catalog">
+    {% include "pos/_project_navigation.html" with project_uuid=catalog.project_uuid active_section="catalog" %}
+    <div class="toolbar-content d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h2 class="b-right mb-0">{{ catalog.name }}</h2>
+            <small class="text-secondary">{{ catalog.project_uuid }} · {{ catalog.currency }}</small>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#category-modal"><i class="fas fa-folder-plus"></i> {% trans "Nueva familia" %}</button>
+            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#product-modal"><i class="fas fa-plus"></i> {% trans "Nuevo producto" %}</button>
+            <form method="post" action="{% url 'pos:catalog-import-contents' catalog.uuid %}">{% csrf_token %}<button class="btn btn-outline-primary" type="submit" onclick="return confirm('{% trans "¿Importar categorías y productos desde Contents?" %}')"><i class="fas fa-file-import"></i> {% trans "Importar desde Contents" %}</button></form>
+        </div>
+    </div>
+
+    {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} mt-3">{{ message }}</div>{% endfor %}{% endif %}
+
+    <div class="row mt-3">
+        <div class="col-xl-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body p-0">
+                    <div class="p-3 border-bottom d-flex justify-content-between align-items-center"><h4 class="mb-0">{% trans "Familias" %}</h4><a class="btn btn-sm {% if not selected_category %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="{% url 'pos:catalog-detail' catalog.uuid %}">{% trans "Todas" %}</a></div>
+                    <div class="list-group list-group-flush">
+                        {% for node in category_tree %}
+                            <div class="list-group-item d-flex align-items-center {% if selected_category and selected_category.id == node.category.id %}active{% endif %}" data-category-node data-category-id="{{ node.category.id }}" data-parent-id="{{ node.category.parent_id|default:'' }}" data-collapsed="true" style="padding-left: calc(1rem + {{ node.depth }} * 1.25rem);">
+                                {% if node.has_children %}<button class="btn btn-sm p-0 me-2 category-toggle {% if selected_category and selected_category.id == node.category.id %}text-white{% else %}text-secondary{% endif %}" type="button" data-category-toggle aria-expanded="false" aria-label="{% trans 'Expandir familia' %}"><i class="fas fa-chevron-right"></i></button>{% else %}<span class="d-inline-block me-2" style="width: 1rem;"></span>{% endif %}
+                                <a class="flex-grow-1 text-decoration-none {% if selected_category and selected_category.id == node.category.id %}text-white{% else %}text-body{% endif %}" href="{% url 'pos:catalog-detail' catalog.uuid %}?category={{ node.category.uuid }}">{{ node.category.name }}</a>
+                                <span class="d-flex align-items-center gap-2"><small class="badge {% if selected_category and selected_category.id == node.category.id %}bg-white text-dark{% else %}bg-light text-dark{% endif %}">{{ node.category.product_count }}</small>{% if not node.category.active %}<small class="{% if selected_category and selected_category.id == node.category.id %}text-white{% else %}text-secondary{% endif %}">{% trans "Inactiva" %}</small>{% endif %}<a class="btn btn-sm family-edit {% if selected_category and selected_category.id == node.category.id %}text-white{% else %}text-secondary{% endif %}" href="{% url 'pos:catalog-detail' catalog.uuid %}?{% if selected_category %}category={{ selected_category.uuid }}&amp;{% endif %}edit_category={{ node.category.uuid }}" title="{% trans 'Editar familia' %}"><i class="fas fa-edit"></i></a><button class="btn btn-sm family-delete {% if selected_category and selected_category.id == node.category.id %}text-white{% else %}text-danger{% endif %}" type="button" data-delete-url="{% url 'pos:category-delete' catalog.uuid node.category.uuid %}" data-delete-label="{% blocktrans with name=node.category.name %}la familia «{{ name }}»{% endblocktrans %}" data-delete-cascade="true" title="{% trans 'Eliminar familia' %}"><i class="fas fa-trash"></i></button></span>
+                            </div>
+                        {% empty %}
+                            <div class="list-group-item text-secondary">{% trans "No hay familias todavía." %}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-8 mb-4">
+            <div class="card h-100">
+                <div class="card-body p-0">
+                    <div class="p-3 border-bottom d-flex justify-content-between align-items-center"><h4 class="mb-0">{% trans "Productos" %}{% if selected_category %} · {{ selected_category.name }}{% endif %}</h4><span class="badge bg-light text-dark">{{ products|length }}</span></div>
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover mb-0">
+                            <thead><tr><th>{% trans "Producto" %}</th><th>{% trans "Familia" %}</th><th class="text-end">{% trans "Precio" %}</th><th class="text-end">{% trans "IVA" %}</th><th>{% trans "Estado" %}</th><th></th></tr></thead>
+                            <tbody>{% for product in products %}<tr><td><strong>{{ product.name }}</strong>{% if product.sku %}<small class="d-block text-secondary">{{ product.sku }}</small>{% endif %}</td><td>{{ product.category|default:'—' }}</td><td class="text-end">{{ product.price }} {{ catalog.currency }}</td><td class="text-end">{{ product.tax_rate }}%</td><td>{% if product.active %}<span class="badge bg-success">{% trans "Activo" %}</span>{% else %}<span class="badge bg-secondary">{% trans "Inactivo" %}</span>{% endif %}</td><td class="text-end"><span class="product-actions"><a class="btn btn-sm btn-outline-secondary" href="{% url 'pos:catalog-detail' catalog.uuid %}?{% if selected_category %}category={{ selected_category.uuid }}&amp;{% endif %}edit_product={{ product.uuid }}" title="{% trans 'Editar producto' %}"><i class="fas fa-edit"></i></a><button class="btn btn-sm btn-outline-danger" type="button" data-delete-url="{% url 'pos:product-delete' catalog.uuid product.uuid %}" data-delete-label="{% blocktrans with name=product.name %}el producto «{{ name }}»{% endblocktrans %}" title="{% trans 'Eliminar producto' %}"><i class="fas fa-trash"></i></button></span></td></tr>{% empty %}<tr><td colspan="6" class="text-center text-secondary py-4">{% trans "No hay productos todavía." %}</td></tr>{% endfor %}</tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="category-modal" tabindex="-1" aria-labelledby="category-modal-title" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><form method="post">{% csrf_token %}<input type="hidden" name="form_type" value="category"><div class="modal-header"><h5 class="modal-title" id="category-modal-title">{% trans "Nueva familia" %}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button></div><div class="modal-body">{% for field in category_form %}<div class="mb-3">{% if field.name == 'active' %}<div class="form-check">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{{ field.errors }}</div>{% endfor %}{{ category_form.non_field_errors }}</div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancelar" %}</button><button class="btn btn-primary" type="submit">{% trans "Crear familia" %}</button></div></form></div></div></div>
+
+{% if category_edit_form %}<div class="modal fade" id="edit-category-modal" tabindex="-1" aria-labelledby="edit-category-modal-title" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><form method="post">{% csrf_token %}<input type="hidden" name="form_type" value="category_edit"><input type="hidden" name="category_uuid" value="{{ edit_category.uuid }}"><input type="hidden" name="return_category" value="{% if selected_category %}{{ selected_category.uuid }}{% endif %}"><div class="modal-header"><h5 class="modal-title" id="edit-category-modal-title">{% trans "Editar familia" %} · {{ edit_category.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button></div><div class="modal-body">{% for field in category_edit_form %}<div class="mb-3">{% if field.name == 'active' %}<div class="form-check">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{{ field.errors }}</div>{% endfor %}{{ category_edit_form.non_field_errors }}</div><div class="modal-footer"><a class="btn btn-outline-secondary" href="{% url 'pos:catalog-detail' catalog.uuid %}{% if selected_category %}?category={{ selected_category.uuid }}{% endif %}">{% trans "Cancelar" %}</a><button class="btn btn-primary" type="submit">{% trans "Guardar cambios" %}</button></div></form></div></div></div>{% endif %}
+
+<div class="modal fade" id="product-modal" tabindex="-1" aria-labelledby="product-modal-title" aria-hidden="true"><div class="modal-dialog modal-lg"><div class="modal-content"><form method="post">{% csrf_token %}<input type="hidden" name="form_type" value="product"><div class="modal-header"><h5 class="modal-title" id="product-modal-title">{% trans "Nuevo producto" %}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button></div><div class="modal-body"><div class="row">{% for field in product_form %}<div class="{% if field.name == 'description' %}col-12{% elif field.name == 'favorite' or field.name == 'active' %}col-md-3{% else %}col-md-6{% endif %} mb-3">{% if field.name == 'favorite' or field.name == 'active' %}<div class="form-check mt-4">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{{ field.errors }}</div>{% endfor %}</div>{{ product_form.non_field_errors }}</div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancelar" %}</button><button class="btn btn-primary" type="submit">{% trans "Crear producto" %}</button></div></form></div></div></div>
+
+{% if product_edit_form %}<div class="modal fade" id="edit-product-modal" tabindex="-1" aria-labelledby="edit-product-modal-title" aria-hidden="true"><div class="modal-dialog modal-lg"><div class="modal-content"><form method="post">{% csrf_token %}<input type="hidden" name="form_type" value="product_edit"><input type="hidden" name="product_uuid" value="{{ edit_product.uuid }}"><input type="hidden" name="return_category" value="{% if selected_category %}{{ selected_category.uuid }}{% endif %}"><div class="modal-header"><h5 class="modal-title" id="edit-product-modal-title">{% trans "Editar producto" %} · {{ edit_product.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button></div><div class="modal-body"><div class="row">{% for field in product_edit_form %}<div class="{% if field.name == 'description' %}col-12{% elif field.name == 'favorite' or field.name == 'active' %}col-md-3{% else %}col-md-6{% endif %} mb-3">{% if field.name == 'favorite' or field.name == 'active' %}<div class="form-check mt-4">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{{ field.errors }}</div>{% endfor %}</div>{{ product_edit_form.non_field_errors }}</div><div class="modal-footer"><a class="btn btn-outline-secondary" href="{% url 'pos:catalog-detail' catalog.uuid %}{% if selected_category %}?category={{ selected_category.uuid }}{% endif %}">{% trans "Cancelar" %}</a><button class="btn btn-primary" type="submit">{% trans "Guardar cambios" %}</button></div></form></div></div></div>{% endif %}
+
+<div class="modal fade" id="delete-modal" tabindex="-1" aria-labelledby="delete-modal-title" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><form id="delete-form" method="post">{% csrf_token %}<input type="hidden" name="return_category" value="{% if selected_category %}{{ selected_category.uuid }}{% endif %}"><div class="modal-header"><h5 class="modal-title" id="delete-modal-title">{% trans "Confirmar eliminación" %}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button></div><div class="modal-body"><p class="mb-0">{% trans "¿Seguro que quieres eliminar" %} <strong id="delete-label"></strong>?</p><div id="delete-category-warning" class="alert alert-warning small mt-3 mb-0 d-none"><i class="fas fa-exclamation-triangle me-1"></i> {% trans "También se eliminarán todas las subfamilias y todos los productos asociados a esta familia. Esta acción no se puede deshacer." %}</div><p id="delete-generic-warning" class="text-secondary small mt-2 mb-0">{% trans "Esta acción no se puede deshacer." %}</p></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancelar" %}</button><button class="btn btn-danger" type="submit"><i class="fas fa-trash"></i> {% trans "Eliminar" %}</button></div></form></div></div></div>
+
+{% if form_to_open %}<script>document.addEventListener('DOMContentLoaded', function () { new bootstrap.Modal(document.getElementById('{{ form_to_open }}-modal')).show(); });</script>{% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const nodes = Array.from(document.querySelectorAll('[data-category-node]'));
+    const byId = Object.fromEntries(nodes.map(function (node) { return [node.dataset.categoryId, node]; }));
+
+    function refreshTree() {
+        nodes.forEach(function (node) {
+            let parentId = node.dataset.parentId;
+            let hidden = false;
+            const visitedParents = new Set();
+            while (parentId && byId[parentId] && !visitedParents.has(parentId)) {
+                visitedParents.add(parentId);
+                const parent = byId[parentId];
+                if (parent.dataset.collapsed === 'true') {
+                    hidden = true;
+                    break;
+                }
+                parentId = parent.dataset.parentId;
+            }
+            node.classList.toggle('d-none', hidden);
+        });
+    }
+
+    function setCollapsed(node, collapsed) {
+        node.dataset.collapsed = collapsed ? 'true' : 'false';
+        const toggle = node.querySelector('[data-category-toggle]');
+        if (toggle) {
+            toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            toggle.setAttribute('aria-label', collapsed ? '{% trans "Expandir familia" %}' : '{% trans "Contraer familia" %}');
+            toggle.querySelector('i').className = collapsed ? 'fas fa-chevron-right' : 'fas fa-chevron-down';
+        }
+    }
+
+    // Keep the selected family and its path visible, while closing every
+    // unrelated branch when the catalog first opens.
+    const selectedNode = nodes.find(function (node) { return node.classList.contains('active'); });
+    if (selectedNode) {
+        let parentId = selectedNode.dataset.parentId;
+        const visitedParents = new Set();
+        while (parentId && byId[parentId] && !visitedParents.has(parentId)) {
+            visitedParents.add(parentId);
+            const parent = byId[parentId];
+            setCollapsed(parent, false);
+            parentId = parent.dataset.parentId;
+        }
+    }
+    refreshTree();
+
+    document.querySelectorAll('[data-category-toggle]').forEach(function (toggle) {
+        toggle.addEventListener('click', function () {
+            const node = toggle.closest('[data-category-node]');
+            const collapsed = node.dataset.collapsed === 'true';
+            setCollapsed(node, !collapsed);
+            refreshTree();
+        });
+    });
+
+    const deleteModal = new bootstrap.Modal(document.getElementById('delete-modal'));
+    document.querySelectorAll('[data-delete-url]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            document.getElementById('delete-form').action = button.dataset.deleteUrl;
+            document.getElementById('delete-label').textContent = button.dataset.deleteLabel;
+            const cascade = button.dataset.deleteCascade === 'true';
+            document.getElementById('delete-category-warning').classList.toggle('d-none', !cascade);
+            document.getElementById('delete-generic-warning').classList.toggle('d-none', cascade);
+            deleteModal.show();
+        });
+    });
+});
+</script>
+{% endblock central_content %}

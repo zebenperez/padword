@@ -25,17 +25,37 @@ def _remember_project(request, project_uuid):
 
 
 def _vehicle_plates(request, project, list_url, admin_mode=False):
+    edit_form = None
+    edit_vehicle_plate = None
 
     if request.method == "POST":
-        form = VehiclePlateForm(request.POST, project=project)
-        if form.is_valid():
-            vehicle_plate = form.save(commit=False)
-            vehicle_plate.project = project
-            vehicle_plate.save()
-            messages.success(request, "Matrícula registrada correctamente.")
-            return redirect(list_url, project_uuid=project.uuid) if admin_mode else redirect(list_url)
+        if admin_mode and request.POST.get("form_type") == "edit":
+            edit_vehicle_plate = get_object_or_404(
+                VehiclePlate, id=request.POST.get("plate_id"), project=project
+            )
+            edit_form = VehiclePlateForm(
+                request.POST, instance=edit_vehicle_plate, project=project
+            )
+            if edit_form.is_valid():
+                edit_form.save()
+                messages.success(request, "Matrícula actualizada correctamente.")
+                return redirect(list_url, project_uuid=project.uuid)
+            form = VehiclePlateForm(project=project)
+        else:
+            form = VehiclePlateForm(request.POST, project=project)
+            if form.is_valid():
+                vehicle_plate = form.save(commit=False)
+                vehicle_plate.project = project
+                vehicle_plate.save()
+                messages.success(request, "Matrícula registrada correctamente.")
+                return redirect(list_url, project_uuid=project.uuid) if admin_mode else redirect(list_url)
     else:
         form = VehiclePlateForm(project=project)
+        if admin_mode and request.GET.get("edit"):
+            edit_vehicle_plate = get_object_or_404(
+                VehiclePlate, id=request.GET["edit"], project=project
+            )
+            edit_form = VehiclePlateForm(instance=edit_vehicle_plate, project=project)
 
     vehicle_plate_list = VehiclePlate.objects.filter(project=project).select_related(
         "plate_type"
@@ -50,6 +70,8 @@ def _vehicle_plates(request, project, list_url, admin_mode=False):
             "project": project,
             "vehicle_plate_list": vehicle_plate_list,
             "admin_mode": admin_mode,
+            "edit_form": edit_form,
+            "edit_vehicle_plate": edit_vehicle_plate,
         },
     )
 

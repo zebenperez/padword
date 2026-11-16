@@ -31,6 +31,12 @@ class BackgroundJobAdmin(admin.ModelAdmin):
     search_fields = ('uuid', 'project_uuid', 'username')
     readonly_fields = ('uuid', 'created_at', 'updated_at', 'started_at', 'finished_at')
 
+class GuestAccessLinkAdmin(admin.ModelAdmin):
+    list_display = ('code', 'guest', 'target', 'expires_at', 'revoked_at', 'last_used_at')
+    list_filter = ('target', 'revoked_at')
+    search_fields = ('code', 'guest__UUID', 'guest__email', 'guest__mobile')
+    readonly_fields = ('code', 'created_at', 'updated_at', 'last_used_at')
+
 admin.site.register(Regime, RegimeAdmin)
 admin.site.register(ProjectRegime, ProjectRegimeAdmin)
 admin.site.register(Wristband, WristbandAdmin)
@@ -39,3 +45,4 @@ admin.site.register(WristbandAccessPoint, WristbandAccessPointAdmin)
 admin.site.register(WristbandAccessZone, WristbandAccessZoneAdmin)
 admin.site.register(WristbandType, WristbandTypeAdmin)
 admin.site.register(BackgroundJob, BackgroundJobAdmin)
+admin.site.register(GuestAccessLink, GuestAccessLinkAdmin)

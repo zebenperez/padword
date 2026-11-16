@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load i18n padword_tags %}
+
+{% block second_menu %}{% get_second_menu request.user %}{% endblock second_menu %}
+
+{% block central_content %}
+<div class="content mt-3">
+    <div class="toolbar-content"><h2 class="b-right">{% trans "Catálogo TPV 2" %}</h2></div>
+    <p class="text-secondary">{% trans "Catálogo propio de POS, independiente del TPV y de Contents existentes." %}</p>
+    {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}{% endif %}
+
+    <div class="card mb-4"><div class="card-body">
+        <h5 class="card-title">{% trans "Crear catálogo" %}</h5>
+        <form method="post" class="row align-items-end">{% csrf_token %}
+            <div class="col-md-4 mb-2"><label for="{{ form.project_uuid.id_for_label }}">{{ form.project_uuid.label }}</label>{{ form.project_uuid }}{{ form.project_uuid.errors }}</div>
+            <div class="col-md-4 mb-2"><label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}{{ form.name.errors }}</div>
+            <div class="col-md-2 mb-2"><label for="{{ form.currency.id_for_label }}">{{ form.currency.label }}</label>{{ form.currency }}{{ form.currency.errors }}</div>
+            <div class="col-md-1 mb-2 form-check">{{ form.active }} <label class="form-check-label" for="{{ form.active.id_for_label }}">{{ form.active.label }}</label></div>
+            <div class="col-md-1 mb-2"><button class="btn btn-primary w-100" type="submit">{% trans "Crear" %}</button></div>
+            {{ form.non_field_errors }}
+        </form>
+    </div></div>
+
+    <table class="table table-striped"><thead><tr><th>{% trans "Proyecto" %}</th><th>{% trans "Catálogo" %}</th><th>{% trans "Moneda" %}</th><th>{% trans "Estado" %}</th><th></th></tr></thead>
+    <tbody>{% for catalog in catalogs %}<tr><td>{{ catalog.project_uuid }}</td><td>{{ catalog.name }}</td><td>{{ catalog.currency }}</td><td>{% if catalog.active %}{% trans "Activo" %}{% else %}{% trans "Inactivo" %}{% endif %}</td><td class="text-right"><a class="btn btn-sm btn-primary" href="{% url 'pos:catalog-detail' catalog.uuid %}">{% trans "Gestionar" %}</a></td></tr>{% empty %}<tr><td colspan="5">{% trans "Aún no hay catálogos TPV." %}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock central_content %}

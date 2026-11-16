@@ -74,9 +74,23 @@ class RoomSerializer(serializers.HyperlinkedModelSerializer):
         fields = ['uuid', 'alias', 'number', 'order']
 
 class GuestCarSerializer(serializers.HyperlinkedModelSerializer):
+    plate_type = serializers.SlugRelatedField(
+        slug_field='uuid',
+        queryset=PlateType.objects.all(),
+        allow_null=True,
+        required=False,
+    )
+    plate_type_name = serializers.CharField(source='plate_type.name', read_only=True)
+    plate_type_code = serializers.CharField(source='plate_type.code', read_only=True)
+    ini_hour = serializers.TimeField(source='plate_type.ini_hour', read_only=True)
+    end_hour = serializers.TimeField(source='plate_type.end_hour', read_only=True)
+
     class Meta:
         model = GuestCar
-        fields = ['number', 'guest_name', 'date_in', 'date_out']
+        fields = [
+            'number', 'guest_name', 'date_in', 'date_out', 'plate_type',
+            'plate_type_name', 'plate_type_code', 'ini_hour', 'end_hour',
+        ]
 
 
 class VehiclePlateSerializer(serializers.ModelSerializer):
@@ -85,6 +99,9 @@ class VehiclePlateSerializer(serializers.ModelSerializer):
         queryset=PlateType.objects.all(),
     )
     plate_type_name = serializers.CharField(source='plate_type.name', read_only=True)
+    plate_type_code = serializers.CharField(source='plate_type.code', read_only=True)
+    ini_hour = serializers.TimeField(source='plate_type.ini_hour', read_only=True)
+    end_hour = serializers.TimeField(source='plate_type.end_hour', read_only=True)
 
     def validate(self, attrs):
         plate = attrs.get('plate', self.instance.plate if self.instance else '')
@@ -111,13 +128,16 @@ class VehiclePlateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = VehiclePlate
-        fields = ['uuid', 'plate', 'plate_type', 'plate_type_name']
+        fields = [
+            'uuid', 'plate', 'plate_type', 'plate_type_name', 'plate_type_code',
+            'ini_hour', 'end_hour',
+        ]
 
 
 class PlateTypeSerializer(serializers.ModelSerializer):
     class Meta:
         model = PlateType
-        fields = ['uuid', 'name']
+        fields = ['uuid', 'name', 'code', 'ini_hour', 'end_hour']
 
 
 class WristbandAccessSerializer(serializers.HyperlinkedModelSerializer):

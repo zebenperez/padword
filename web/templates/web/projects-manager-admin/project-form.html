@@ -1,0 +1,4 @@
+{% load i18n %}
+<span id="div-notification"></span>
+{% include 'web/projects/project-form-main.html' %}
+<div class="d-flex justify-content-end p-2"><a class="btn btn-primary" href="{% url 'projects-manager-admin' %}" data-bs-dismiss="modal">{% trans 'Save' %}</a></div>

@@ -1,0 +1,12 @@
+{% load i18n %}
+<style>
+    .pos-project-navigation { display:flex; align-items:center; gap:.35rem; margin:1rem 0; padding:.4rem; border:1px solid #e3e9ef; border-radius:10px; background:#f8fafc; }
+    .pos-project-navigation .pos-nav-link { display:inline-flex; align-items:center; gap:.45rem; min-height:34px; padding:.45rem .75rem; border-radius:7px; color:#536477; font-size:.83rem; font-weight:600; text-decoration:none; }
+    .pos-project-navigation .pos-nav-link:hover { color:#214f77; background:#edf4fa; }
+    .pos-project-navigation .pos-nav-link.active { color:#fff; background:#286b9f; box-shadow:0 .15rem .4rem rgba(40, 107, 159, .18); }
+</style>
+<nav class="pos-project-navigation" aria-label="{% trans 'Navegación POS 2' %}">
+    <a class="pos-nav-link {% if active_section == 'catalog' %}active{% endif %}" href="{% url 'pos:project-catalog' project_uuid %}"><i class="fas fa-boxes"></i>{% trans "Catálogo" %}</a>
+    <a class="pos-nav-link {% if active_section == 'sales-points' %}active{% endif %}" href="{% url 'pos:project-sales-points' project_uuid %}"><i class="fas fa-store"></i>{% trans "Puntos de venta" %}</a>
+    <a class="pos-nav-link {% if active_section == 'tickets' %}active{% endif %}" href="/pos/projects/{{ project_uuid }}/tickets/"><i class="fas fa-receipt"></i>{% trans "Tickets" %}</a>
+</nav>

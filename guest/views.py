@@ -16,6 +16,7 @@ from padword.commons import get_session, set_session, get_int, get_today_ini, ge
 from padword.decorators import group_required
 from bookings.models import GuestUser
 from connector.models import ProjectStripeUser, ProjectCarUser
+from vehicle_access.models import PlateType
 import web.models as webmod 
 
 ITEMS_PER_PAGE=5
@@ -470,6 +471,22 @@ def init_session(request, project):
     if "b_rows" not in request.session:
         request.session["b_rows"] = 10
 
+
+def guest_list_context(request, project):
+    """Build the context shared by the full page and its list fragment."""
+    init_session(request, project)
+    items, total_count = get_guest_items(request, 0)
+    paginator = Paginator(items, get_int(request.session["b_rows"]))
+    page_obj = paginator.get_page(request.session["b_page"])
+    return {
+        'total_items': total_count,
+        'items': page_obj,
+        'project': project,
+        'show_in_house': project.show_in_house,
+        'rows': request.session["b_rows"],
+        'page_url': 'guests-by-project-page-rows',
+    }
+
 @group_required("projects")
 #def guests_by_project(request, page=1, rows=10):
 def guests_by_project(request):
@@ -480,23 +497,9 @@ def guests_by_project(request):
         #items, total_count = get_guest_items_by_project(request, project.uuid)
 
         project = get_or_none(Project, request.project_id)
-        init_session(request, project)
-
-        items, total_count = get_guest_items(request, 0)
+        context = guest_list_context(request, project)
         limit = datetime.datetime.now() - datetime.timedelta(days=project.guest_delete)
-
-        paginator = Paginator(items, get_int(request.session["b_rows"]))
-        page_obj = paginator.get_page(request.session["b_page"])
-        context = {
-            'total_items': total_count, 
-            'items': page_obj, 
-            'project': project, 
-            'show_in_house': project.show_in_house,
-            'limit': limit, 
-            'rows': request.session["b_rows"], 
-            'page_url': 'guests-by-project-page-rows', 
-            'active': 'guests'
-        }
+        context.update({'limit': limit, 'active': 'guests'})
 
         return render (request, "guest-by-project/guests.html", context)
         #context = {'total_items': total_count, 'items': items, 'index': ITEMS_PER_PAGE, 'project': project, 'limit': limit, 'active': 'guests'}
@@ -505,6 +508,20 @@ def guests_by_project(request):
     except Exception as e:
         print(e)
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
+
+
+@group_required("projects")
+def guest_list_by_project(request):
+    """Render only the guest table, for modal close and AJAX refreshes."""
+    try:
+        project = get_or_none(Project, request.project_id)
+        return render(
+            request,
+            "guest-by-project/guest-list.html",
+            guest_list_context(request, project),
+        )
+    except Exception as e:
+        return render(request, 'error_exception.html', {'exc': show_exc(e)})
 
 @group_required("projects")
 def guest_search_by_project(request):
@@ -1048,7 +1065,10 @@ def key_add_card_all_ext(request, token):
 def guest_cars(request):
     try:
         guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
-        return render(request, "guest/guest-cars.html", {"obj": guest})
+        return render(request, "guest/guest-cars.html", {
+            "obj": guest,
+            "plate_types": PlateType.objects.all(),
+        })
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})
 
@@ -1057,7 +1077,11 @@ def guest_car_add(request):
     try:
         guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
         car = GuestCar.objects.create(guest=guest)
-        return render(request, "guest/guest-cars-form.html", {"obj": guest, "car": car})
+        return render(request, "guest/guest-cars-form.html", {
+            "obj": guest,
+            "car": car,
+            "plate_types": PlateType.objects.all(),
+        })
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})
 

@@ -1,7 +1,8 @@
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.db.models import Q, Sum
 from django.utils.translation import ugettext as _
 from django.utils import timezone
+from django.utils.text import slugify
 from django.urls import reverse
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -12,7 +13,7 @@ from web.models import Channel, Project, Room
 from web.models_lock import Lock, LockRecord
 from sensibo.models import SensiboDevice as AdminSensiboDevice
 
-import datetime, pytz, time, unicodedata, uuid
+import datetime, pytz, secrets, string, time, unicodedata, uuid
 
 
 def new_background_job_uuid():
@@ -156,15 +157,16 @@ class Guest(models.Model):
         return GuestType.objects.filter(uuid=self.guest_type).first()
 
     @property
-    def pwa_link(self):
+    def legacy_pwa_link(self):
+        """Original long URL for the legacy PWA (kept for compatibility)."""
         try:
             return "{}{}".format(settings.MAIN_URL, reverse("guest-access-auto", kwargs = {'guest_uuid': self.UUID}))
         except:
             return reverse("guest-access-auto", kwargs = {'guest_uuid': self.UUID})
 
     @property
-    def pwa_link2(self):
-        """Stable guest link that resolves the project's published PWA."""
+    def project_pwa_link(self):
+        """Original stable long URL for the project PWA (kept for compatibility)."""
         from project_pwa.models import ProjectPWA
 
         if not ProjectPWA.objects.filter(
@@ -181,6 +183,25 @@ class Guest(models.Model):
             return "{}{}".format(settings.MAIN_URL, url)
         except Exception:
             return url
+
+    @property
+    def pwa_link(self):
+        """Short link for the legacy PWA, used for newly issued links."""
+        return GuestAccessLink.for_guest(self, GuestAccessLink.Target.LEGACY).absolute_url
+
+    @property
+    def pwa_link2(self):
+        """Short link for the currently published project PWA, if any."""
+        from project_pwa.models import ProjectPWA
+
+        if not ProjectPWA.objects.filter(
+            project_uuid=self.project_id,
+            status=ProjectPWA.Status.PUBLISHED,
+        ).exists():
+            return ""
+        return GuestAccessLink.for_guest(
+            self, GuestAccessLink.Target.PROJECT_PWA
+        ).absolute_url
 
     @property
     def card(self):
@@ -535,12 +556,16 @@ class Guest(models.Model):
     def plates(self):
         return ",".join([item.number for item in self.cars.all()])
 
-    def add_plate(self, plate):
-        GuestCar.objects.get_or_create(number=plate, guest=self)
+    def add_plate(self, plate, plate_type=None):
+        GuestCar.objects.get_or_create(
+            number=plate, guest=self, defaults={"plate_type": plate_type}
+        )
 
-    def add_plates(self, plates):
+    def add_plates(self, plates, plate_type=None):
         for number in plates.split(","):
-            GuestCar.objects.get_or_create(number=number, guest=self)
+            GuestCar.objects.get_or_create(
+                number=number, guest=self, defaults={"plate_type": plate_type}
+            )
 
     def sync_cloudbeds_plates(self, plate="", plate2=""):
         """Replace this Cloudbeds subreservation's plates with its latest data."""
@@ -644,6 +669,89 @@ class Guest(models.Model):
             db_table = 'guests'
         ordering = ('project_id', '-check_in', '-check_out')
         verbose_name = _('Guest')
+
+
+class GuestAccessLink(models.Model):
+    """Revocable, non-guessable short link to one of a guest's PWAs."""
+
+    CODE_LENGTH = 12
+    CODE_ALPHABET = string.ascii_letters + string.digits
+
+    class Target(models.TextChoices):
+        LEGACY = 'legacy', _('Legacy PWA')
+        PROJECT_PWA = 'project_pwa', _('Project PWA')
+
+    guest = models.ForeignKey(
+        Guest, on_delete=models.CASCADE, related_name='access_links'
+    )
+    target = models.CharField(max_length=20, choices=Target.choices)
+    code = models.CharField(max_length=CODE_LENGTH, unique=True, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def for_guest(cls, guest, target):
+        """Return the stable short link for a guest and a PWA type.
+
+        The database constraint makes this idempotent even when two workers
+        generate an invitation at the same time.  A random code collision is
+        retried, rather than being assumed impossible.
+        """
+        try:
+            return cls.objects.get(guest=guest, target=target)
+        except cls.DoesNotExist:
+            pass
+
+        for _ in range(10):
+            code = ''.join(secrets.choice(cls.CODE_ALPHABET) for _ in range(cls.CODE_LENGTH))
+            try:
+                with transaction.atomic():
+                    return cls.objects.create(
+                        guest=guest,
+                        target=target,
+                        code=code,
+                        expires_at=guest.check_out_gmt,
+                    )
+            except IntegrityError:
+                # It may be the (guest, target) race or the extremely unlikely
+                # random code collision.  In either case, prefer the saved row.
+                link = cls.objects.filter(guest=guest, target=target).first()
+                if link:
+                    return link
+        raise RuntimeError('Could not create a unique guest access link')
+
+    @property
+    def is_active(self):
+        return self.revoked_at is None and self.expires_at >= timezone.now()
+
+    @property
+    def absolute_url(self):
+        project = Project.objects.filter(uuid=self.guest.project_id).only('name').first()
+        project_slug = slugify(project.name) if project else ''
+        # A project may be removed after a link has been generated.  Keep a
+        # valid, non-sensitive fallback in that exceptional case.
+        project_slug = project_slug or 'proyecto'
+        url = reverse(
+            'guest-access-short-project',
+            kwargs={'project_slug': project_slug, 'code': self.code},
+        )
+        return '{}{}'.format(getattr(settings, 'MAIN_URL', ''), url)
+
+    def __str__(self):
+        return '{} ({})'.format(self.code, self.target)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['guest', 'target'], name='guest_access_link_per_target'
+            ),
+        ]
+        ordering = ['-created_at']
+        verbose_name = _('Guest access link')
+        verbose_name_plural = _('Guest access links')
 
 class GuestReferral(models.Model):
     name = models.CharField(max_length=255, verbose_name=_('Name'), default="", unique=True, null=False, blank=False)
@@ -1073,6 +1181,14 @@ class GuestLockLog(models.Model):
 class GuestCar(models.Model):
     number = models.CharField(max_length=50, verbose_name='Number', default="")
     guest = models.ForeignKey(Guest, on_delete=models.CASCADE, verbose_name=_("Guest"), related_name="cars")
+    plate_type = models.ForeignKey(
+        "vehicle_access.PlateType",
+        on_delete=models.SET_NULL,
+        verbose_name=_("Tipo de matrícula"),
+        related_name="guest_cars",
+        null=True,
+        blank=True,
+    )
 
     @property
     def guest_name(self):

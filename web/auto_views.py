@@ -2,6 +2,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
 from django.shortcuts import render
 from padword.commons import get_or_none_str, set_obj_field, show_exc, create_obj_str
+from padword.decorators import is_project_manager_admin
 
 #import logging
 #logger = logging.getLogger(__name__)
@@ -77,6 +78,14 @@ def autoremove_obj(request):
         app = request.GET["model_name"].split(".")[0]
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
+
+        # This generic endpoint is used by the projects list.  Supervisors can
+        # edit every project but must never be able to remove one, including by
+        # calling the endpoint directly instead of using the visible UI.
+        if ((app, model) in {("web", "project"), ("web", "lock")}
+                and is_project_manager_admin(request.user)
+                and not request.user.groups.filter(name='admins').exists()):
+            return HttpResponse("Deletion is not permitted.", status=403)
 
         obj = get_or_none_str(app, model, obj_id)
         if obj != None:

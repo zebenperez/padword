@@ -6,13 +6,48 @@ from contents.models import CategoryUser
 import logging
 logger = logging.getLogger(__name__)
 
+PROJECT_MANAGER_ADMIN_GROUP = 'project_manager_admin'
+
+# The supervisor uses a dedicated project workspace.  Some shared admin
+# endpoints remain available for its configuration controls, but these views
+# must not expose the legacy administrators' project UI.
+PROJECT_MANAGER_ADMIN_BLOCKED_VIEWS = {
+    ('web.views', 'projects'),
+    ('web.views', 'projects_page_rows'),
+    ('web.views', 'project_search'),
+    ('web.views', 'project_form'),
+    ('web.views', 'project_details'),
+    ('web.views', 'project_remove'),
+}
+
+
+def is_project_manager_admin(user):
+    """Whether ``user`` is the cross-project projects supervisor."""
+    return (
+        user.is_authenticated
+        and user.groups.filter(name=PROJECT_MANAGER_ADMIN_GROUP).exists()
+    )
+
 
 def group_required(*group_names):
     def _method_wrapper(f):
         def _arguments_wrapper(request, *args, **kwargs) :
             logger.info("[{}]: \"{}\"".format(request.user, request.path_info))
             if request.user.is_authenticated:
-                if bool(request.user.groups.filter(name__in=group_names)) or request.user.is_superuser:
+                # The project supervisor has the project-management capabilities
+                # traditionally guarded by the ``admins`` portal group, but is
+                # neither a Django staff user nor a superuser.  Individual
+                # destructive project operations still apply their own, more
+                # restrictive policy in their views.
+                is_supervisor = (
+                    'admins' in group_names
+                    and is_project_manager_admin(request.user)
+                    and not request.user.groups.filter(name='admins').exists()
+                )
+                if is_supervisor and (f.__module__, f.__name__) in PROJECT_MANAGER_ADMIN_BLOCKED_VIEWS:
+                    return redirect('projects-manager-admin')
+                if (bool(request.user.groups.filter(name__in=group_names))
+                        or is_supervisor or request.user.is_superuser):
                     cu = CategoryUser.objects.filter(username=request.user.username).first()
                     if cu != None:
                         request.category_user = cu

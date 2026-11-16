@@ -12,6 +12,11 @@ def normalize_plate(value):
 class PlateType(models.Model):
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     name = models.CharField(_("Nombre"), max_length=100, unique=True)
+    code = models.CharField(
+        _("Código"), max_length=50, unique=True, null=True, blank=True
+    )
+    ini_hour = models.TimeField(_("Hora de inicio"), null=True, blank=True)
+    end_hour = models.TimeField(_("Hora de fin"), null=True, blank=True)
 
     class Meta:
         verbose_name = _("Tipo de matrícula")

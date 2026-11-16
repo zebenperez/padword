@@ -5,7 +5,8 @@ from .models import PlateType, VehiclePlate
 
 @admin.register(PlateType)
 class PlateTypeAdmin(admin.ModelAdmin):
-    search_fields = ("name",)
+    list_display = ("name", "code", "ini_hour", "end_hour")
+    search_fields = ("name", "code")
 
 
 @admin.register(VehiclePlate)

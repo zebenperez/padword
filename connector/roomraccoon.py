@@ -390,8 +390,8 @@ def guest_is_changed(guest, room, checkin, checkout):
     return True if gc_in != c_in or gc_out != c_out or guest.room != room else False
 
 def create_booking(pru, booking, f):
-    checkin = get_date(booking.check_in, None)
-    checkout = get_date(booking.check_out, None)
+    checkin = get_date(booking.check_in, pru.ini_time.strftime("%H:%M"))
+    checkout = get_date(booking.check_out, pru.end_time.strftime("%H:%M"))
     room = booking.room_id
     room_ex = room_exist(pru.project_uuid, room)
     err = ""

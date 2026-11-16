@@ -224,6 +224,63 @@ function autoSearch(obj, num_rows=0)
         ajaxGet(url, datas, target, '');
 }
 
+function copyProjectUuid(uuid) {
+    if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(uuid);
+    }
+    var temporaryInput = document.createElement('textarea');
+    temporaryInput.value = uuid;
+    temporaryInput.setAttribute('readonly', '');
+    temporaryInput.style.position = 'fixed';
+    temporaryInput.style.opacity = '0';
+    document.body.appendChild(temporaryInput);
+    temporaryInput.select();
+    document.execCommand('copy');
+    document.body.removeChild(temporaryInput);
+    return Promise.resolve();
+}
+
+function showProjectUuidModal(uuid) {
+    var modal = document.getElementById('project-uuid-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'project-uuid-modal';
+        modal.className = 'modal fade';
+        modal.tabIndex = -1;
+        modal.innerHTML = '<div class="modal-dialog"><div class="modal-content">'
+            + '<div class="modal-header"><h5 class="modal-title">UUID del proyecto</h5>'
+            + '<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>'
+            + '<div class="modal-body"><input id="project-uuid-value" class="form-control" readonly></div>'
+            + '<div class="modal-footer"><span id="project-uuid-copy-status" class="me-auto text-success"></span>'
+            + '<button type="button" id="project-uuid-copy-button" class="btn btn-primary">Copiar</button>'
+            + '<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>'
+            + '</div></div></div>';
+        document.body.appendChild(modal);
+    }
+    var input = modal.querySelector('#project-uuid-value');
+    var status = modal.querySelector('#project-uuid-copy-status');
+    input.value = uuid;
+    status.textContent = '';
+    status.className = 'me-auto text-success';
+    modal.querySelector('#project-uuid-copy-button').onclick = function () {
+        copyProjectUuid(input.value).then(function () {
+            status.textContent = 'UUID copiado';
+        }).catch(function () {
+            status.textContent = 'No se ha podido copiar';
+            status.className = 'me-auto text-danger';
+        });
+    };
+    if (window.bootstrap && window.bootstrap.Modal) {
+        var modalInstance = window.bootstrap.Modal.getInstance(modal);
+        if (!modalInstance) {
+            modalInstance = new window.bootstrap.Modal(modal);
+        }
+        modalInstance.show();
+    } else {
+        $(modal).modal('show');
+    }
+}
+
 function uploadObjFile(obj, url, target, obj_id, field, token)
 {
     var data = new FormData();
@@ -375,7 +432,11 @@ function startInactivityTimer(options = {}) {
 }
 
 $(document).ready(()=>{
-    $("body").on("keyup", ".autosearch", function(e){
+    $("body").on("click", ".project-uuid-copy", function(e){
+        e.preventDefault();
+        showProjectUuidModal($(this).data('project-uuid'));
+    });
+    $("body").on("keyup", ".autosearch:not(.autosearch-manager-admin)", function(e){
         var obj = $(this);
         setTimeout(function(){
             autoSearch(obj);
@@ -391,6 +452,16 @@ $(document).ready(()=>{
 
     $("body").on("click", ".ark", function(e){
         var obj = $(this);
+        if (obj.hasClass("lock-schedule-save")) {
+            var scheduleTime = obj.data("time") === "-1" ? "-1" : $("#time").val();
+            if (!scheduleTime) {
+                alert("Selecciona una hora antes de guardar la programación.");
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return false;
+            }
+            obj.data("time", scheduleTime);
+        }
         if (((obj.data("confirm")) && confirm(obj.data("confirm"))) || !(obj.data("confirm")))
         {
             url = obj.data("url");

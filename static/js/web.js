@@ -37,7 +37,7 @@ $(document).ready(()=>{
             $(className).prop("disabled", "disabled");
         } else {
             $("#"+fieldTime).val("12:00"); 
-            $("#"+field).val("12:00"); 
+            $("#"+field).data("time", "12:00");
             $("#"+field).click();    
             $(className).prop("disabled", "");
         }

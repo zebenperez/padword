@@ -1,11 +1,11 @@
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect
 from django.utils.translation import ugettext_lazy as _ 
 from django.utils import timezone
 from django.urls import reverse
 
-from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, reverse_cardkey, timestamp_to_date
-from padword.decorators import group_required
+from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, reverse_cardkey, timestamp_to_date, user_in_group
+from padword.decorators import group_required, is_project_manager_admin
 from .models import *
 from .models_lock import *
 from .lock_lib import ShLock, get_record_type
@@ -152,6 +152,8 @@ def lock_form(request):
 
 @group_required("admins", "project_manager")
 def lock_remove(request):
+    if is_project_manager_admin(request.user) and not request.user.groups.filter(name='admins').exists():
+        return HttpResponseForbidden(_('Project supervisors cannot delete locks.'))
     obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
     if obj != None:
         project = obj.project
@@ -335,9 +337,16 @@ def lock_share_code_guest(request):
         plu = get_or_none(ProjectLockUser, guest.project.uuid, "project_uuid")
         alias = guest.room_obj.alias if guest.room_obj != None else ""
         text = plu.text_to_share.replace("__CODE__",code).replace("__ROOM__",guest.room).replace("__ALIAS__",alias).replace("__PHONE__",guest.mobile).replace("__NAME__",guest.name).replace("__SURNAME__",guest.surname)
-        pwa_url = request.build_absolute_uri(reverse("guest-access-auto", kwargs = {'guest_uuid': guest.UUID}))
+        pwa_url = guest.pwa_link
+        pwa_url2 = guest.pwa_link2
+        if user_in_group(request.user, "admins"):
+            # Keep the old addresses visible to administrators during the
+            # short-link rollout, without exposing them to normal users.
+            pwa_url = "{} ({})".format(pwa_url, guest.legacy_pwa_link)
+            if pwa_url2:
+                pwa_url2 = "{} ({})".format(pwa_url2, guest.project_pwa_link)
         text = text.replace("__URLPWA__", pwa_url)
-        text = text.replace("__URLPWA2__", guest.pwa_link2)
+        text = text.replace("__URLPWA2__", pwa_url2)
         return render(request, "web/locks/share-modal-body.html", {"guest": guest, "text": text})
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})

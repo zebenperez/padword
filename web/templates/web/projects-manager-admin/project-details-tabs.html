@@ -1,0 +1,9 @@
+{% load i18n %}
+<ul class="nav nav-tabs m-2 pl-2 pr-2 pt-2">
+    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#locks">{% trans 'Locks' %}</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#platform-users">{% trans 'Platform users' %}</a></li>
+</ul>
+<div class="tab-content internal m-2 p-2">
+    <div class="tab-pane container active" id="locks"><div id="div-locks">{% include 'web/projects-manager/project-form-locks.html' %}</div></div>
+    <div class="tab-pane container" id="platform-users">{% include 'web/projects-manager-admin/project-users-panel.html' %}</div>
+</div>

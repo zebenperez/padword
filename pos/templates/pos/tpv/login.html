@@ -1,0 +1,22 @@
+{% extends "pos/tpv/base.html" %}
+{% load i18n %}
+{% block central_content %}
+<style>
+    .tpv-login { min-height:100vh; display:grid; place-items:center; padding:2rem; background:linear-gradient(135deg,#173e5e,#2876a9); }
+    .tpv-login-card { width:min(100%, 430px); border:0; border-radius:18px; box-shadow:0 1.25rem 3rem rgba(4,22,36,.28); }
+    .tpv-login-card .card-body { padding:2.2rem; }
+    .tpv-login-card .form-control { min-height:48px; border-radius:8px; }
+    .tpv-login-card .btn-primary { min-height:50px; border-radius:8px; font-weight:700; }
+</style>
+<div class="tpv-login"><section class="card tpv-login-card"><div class="card-body">
+    <div class="text-center mb-4">{% if project.logo %}<img src="{{ project.logo.url }}" alt="{{ project.name }}" style="max-width:150px;max-height:70px;object-fit:contain" class="mb-3">{% endif %}<h1 class="h4 mb-1">{{ project.name }}</h1><p class="text-secondary mb-0">{% trans "Acceso de camareros" %}</p></div>
+    {% if error %}<div class="alert alert-danger small">{{ error }}</div>{% endif %}
+    <form method="post" action="{% url 'pos:tpv-login' project.uuid %}" id="tpv-login-form">{% csrf_token %}
+        <div class="mb-3"><label class="form-label" for="username">{% trans "Usuario" %}</label><input class="form-control" id="username" name="username" autocomplete="username" autofocus required></div>
+        <div class="mb-4"><label class="form-label" for="password">{% trans "Contraseña" %}</label><input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="btn btn-primary w-100" type="submit"><i class="fas fa-sign-in-alt"></i> {% trans "Acceder" %}</button>
+    </form>
+    <a class="d-block text-center small text-secondary mt-3" href="{% url 'pos:tpv-access' project.uuid %}"><i class="fas fa-arrow-left"></i> {% trans "Volver" %}</a>
+</div></section></div>
+<script>document.getElementById('tpv-login-form').addEventListener('submit', function () { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); });</script>
+{% endblock central_content %}

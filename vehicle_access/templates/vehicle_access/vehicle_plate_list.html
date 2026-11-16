@@ -61,7 +61,10 @@
                     <td>{{ vehicle_plate.plate }}</td>
                     <td>{{ vehicle_plate.plate_type }}</td>
                     <td class="text-right">
-                        <form method="post" action="{% if admin_mode %}{% url 'vehicle_access:admin-vehicle-plate-remove' project.uuid vehicle_plate.id %}{% else %}{% url 'vehicle_access:vehicle-plate-remove' vehicle_plate.id %}{% endif %}">
+                        {% if admin_mode %}
+                            <a class="btn btn-sm btn-outline-secondary" href="{% url 'vehicle_access:admin-vehicle-plates' project.uuid %}?edit={{ vehicle_plate.id }}">{% trans "Editar" %}</a>
+                        {% endif %}
+                        <form class="d-inline" method="post" action="{% if admin_mode %}{% url 'vehicle_access:admin-vehicle-plate-remove' project.uuid vehicle_plate.id %}{% else %}{% url 'vehicle_access:vehicle-plate-remove' vehicle_plate.id %}{% endif %}">
                             {% csrf_token %}
                             <button class="btn btn-sm btn-danger" type="submit">{% trans "Eliminar" %}</button>
                         </form>
@@ -75,4 +78,40 @@
         </tbody>
     </table>
 </div>
+
+{% if edit_form %}
+    <div class="modal fade show" id="edit-vehicle-plate-modal" tabindex="-1" role="dialog" style="display: block;" aria-modal="true" aria-labelledby="edit-vehicle-plate-title">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="form_type" value="edit">
+                    <input type="hidden" name="plate_id" value="{{ edit_vehicle_plate.id }}">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="edit-vehicle-plate-title">{% trans "Editar matrícula" %}</h5>
+                        <a class="btn-close" href="{% url 'vehicle_access:admin-vehicle-plates' project.uuid %}" aria-label="{% trans 'Cerrar' %}"></a>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="{{ edit_form.plate.id_for_label }}">{{ edit_form.plate.label }}</label>
+                            {{ edit_form.plate }}
+                            {{ edit_form.plate.errors }}
+                        </div>
+                        <div class="mb-3">
+                            <label for="{{ edit_form.plate_type.id_for_label }}">{{ edit_form.plate_type.label }}</label>
+                            {{ edit_form.plate_type }}
+                            {{ edit_form.plate_type.errors }}
+                        </div>
+                        {{ edit_form.non_field_errors }}
+                    </div>
+                    <div class="modal-footer">
+                        <a class="btn btn-outline-secondary" href="{% url 'vehicle_access:admin-vehicle-plates' project.uuid %}">{% trans "Cancelar" %}</a>
+                        <button class="btn btn-primary" type="submit">{% trans "Guardar cambios" %}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop fade show"></div>
+{% endif %}
 {% endblock central_content %}

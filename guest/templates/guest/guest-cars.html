@@ -13,6 +13,7 @@
             {% for item in obj.cars.all %} 
                 <div class="row m-2 p-2 w-100 band-div">
                     <div class="col-2 head-band"><strong>{% trans "Matrícula" %}:</strong> <br />{{item.number}} </div>
+                    <div class="col-3 head-band"><strong>{% trans "Tipo" %}:</strong> <br />{{ item.plate_type|default:"-" }} </div>
                     <div class="col-1 head-band text-end p-0">
                         <button class="btn btn-sm ark" id="btn-car-remove" data-url="{% url "guest-car-remove" %}" 
                             data-target="div-car" data-obj_id="{{item.id}}" data-band_lock="true"> 

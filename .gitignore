@@ -1,5 +1,8 @@
 *.pyc
 migrations
+!guest/migrations/
+guest/migrations/*
+!guest/migrations/0046_guestaccesslink.py
 !bookings/migrations/
 !bookings/migrations/*.py
 project_pwa/migrations/
@@ -12,6 +15,8 @@ vehicle_access/migrations/*.py
 !vehicle_access/migrations/
 !vehicle_access/migrations/0002_platetype_uuid.py
 !vehicle_access/migrations/0003_vehicleplate_uuid.py
+!vehicle_access/migrations/0004_platetype_access_schedule.py
+!guest/migrations/0047_guestcar_plate_type.py
 collect_static
 get_static.sh
 viewlog.sh

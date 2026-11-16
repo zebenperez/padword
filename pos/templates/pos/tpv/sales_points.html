@@ -1,0 +1,49 @@
+{% extends "pos/tpv/base.html" %}
+{% load i18n %}
+
+{% block central_content %}
+<style>
+    .tpv-workspace { min-height:100vh; padding:clamp(1rem,2.5vw,2.5rem); background:radial-gradient(circle at top right,#e2f0fb 0,transparent 30rem),#f5f8fb; }
+    .tpv-shell { max-width:1540px; margin:0 auto; }
+    .tpv-topbar { min-height:76px; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.25rem; background:rgba(255,255,255,.9); border:1px solid #e4ebf1; border-radius:16px; box-shadow:0 .25rem 1rem rgba(27,57,83,.06); }
+    .tpv-brand { display:flex; align-items:center; gap:.85rem; min-width:0; }
+    .tpv-brand-mark { width:42px; height:42px; flex:0 0 42px; display:grid; place-items:center; border-radius:12px; color:#fff; background:linear-gradient(135deg,#246a9e,#17496f); font-size:1.1rem; overflow:hidden; }
+    .tpv-brand h1 { margin:0; color:#1e3549; font-size:1rem; font-weight:750; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .tpv-brand small { color:#748494; font-size:.78rem; }
+    .tpv-exit { min-height:40px; padding:.5rem .8rem; border-radius:8px; font-size:.8rem; font-weight:650; white-space:nowrap; }
+    .tpv-intro { display:flex; align-items:end; justify-content:space-between; gap:1.5rem; padding:clamp(2rem,4vw,4.25rem) clamp(.25rem,1.5vw,1rem) clamp(1.25rem,2vw,2rem); }
+    .tpv-eyebrow { color:#3979a8; font-size:.72rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; margin-bottom:.65rem; }
+    .tpv-intro h2 { margin:0; color:#1d3347; font-size:clamp(1.65rem,3vw,2.45rem); font-weight:750; letter-spacing:-.04em; }
+    .tpv-intro p { color:#6d7f8e; margin:.45rem 0 0; font-size:clamp(.9rem,1.25vw,1rem); }
+    .tpv-point-count { padding:.5rem .75rem; border-radius:999px; background:#e8f2f9; color:#376b91; font-size:.78rem; font-weight:700; white-space:nowrap; }
+    .tpv-points { display:grid; grid-template-columns:repeat(auto-fit,minmax(235px,1fr)); gap:clamp(.8rem,1.5vw,1.25rem); }
+    .tpv-card { min-height:230px; display:flex; flex-direction:column; padding:1.35rem; border:1px solid #e1e9f0; border-radius:16px; background:#fff; box-shadow:0 .25rem .85rem rgba(28,59,85,.045); transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease; }
+    .tpv-card:hover { transform:translateY(-3px); border-color:#aed0e6; box-shadow:0 .65rem 1.5rem rgba(28,86,126,.12); }
+    .tpv-card-head { display:flex; align-items:flex-start; gap:.9rem; }
+    .tpv-point-icon { width:48px; height:48px; flex:0 0 48px; display:grid; place-items:center; border-radius:13px; color:#2672a8; background:#e9f4fb; font-size:1.2rem; }
+    .tpv-point-name { color:#233a4e; font-size:1.05rem; font-weight:750; line-height:1.25; margin:.15rem 0 .25rem; }
+    .tpv-point-code { color:#8392a0; font-size:.76rem; }
+    .tpv-card-body { margin-top:1.5rem; }
+    .tpv-capability { display:inline-flex; align-items:center; gap:.4rem; padding:.35rem .55rem; border-radius:7px; background:#f2f6f8; color:#617584; font-size:.73rem; font-weight:650; }
+    .tpv-card-footer { margin-top:auto; padding-top:1.5rem; }
+    .tpv-action { min-height:48px; border:0; border-radius:9px; font-size:.86rem; font-weight:700; display:inline-flex; align-items:center; gap:.55rem; box-shadow:0 .2rem .45rem rgba(36,101,156,.16); }
+    .tpv-action:hover { background:#1c5b8b; }
+    .tpv-no-catalog { color:#8a6d32; font-size:.82rem; line-height:1.4; }
+    .tpv-empty { padding:2.25rem; border:1px dashed #c9d8e3; border-radius:14px; text-align:center; background:#fff; color:#647786; }
+    @media (min-width:1800px) { .tpv-points { grid-template-columns:repeat(5,1fr); } }
+    @media (max-width:767.98px) { .tpv-workspace { padding:1rem; } .tpv-topbar { padding:.8rem; border-radius:13px; } .tpv-intro { display:block; padding:2.25rem .25rem 1.25rem; } .tpv-point-count { display:inline-flex; margin-top:1rem; } .tpv-points { grid-template-columns:1fr; } .tpv-card { min-height:205px; } .tpv-fullscreen { bottom:.75rem; right:.75rem; } }
+</style>
+<div class="tpv-workspace"><div class="tpv-shell">
+    <header class="tpv-topbar">
+        <div class="tpv-brand"><span class="tpv-brand-mark">{% if project.logo %}<img src="{{ project.logo.url }}" alt="" style="max-width:32px;max-height:32px;object-fit:contain">{% else %}<i class="fas fa-cash-register"></i>{% endif %}</span><div><h1>{{ project.name }}</h1><small>{% trans "Terminal de venta" %}</small></div></div>
+        <form method="post" action="{% url 'pos:tpv-logout' project.uuid %}">{% csrf_token %}<button class="btn btn-outline-secondary tpv-exit" type="submit"><i class="fas fa-sign-out-alt"></i><span class="d-none d-sm-inline"> {% trans "Salir" %}</span></button></form>
+    </header>
+    <section class="tpv-intro"><div><div class="tpv-eyebrow">{% trans "TPV" %}</div><h2>{% trans "¿Dónde quieres trabajar?" %}</h2><p>{% trans "Selecciona el punto de venta para continuar." %}</p></div><span class="tpv-point-count"><i class="fas fa-store me-1"></i> {{ sales_points|length }} {% trans "puntos activos" %}</span></section>
+    {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>{% endfor %}{% endif %}
+    <section class="tpv-points">
+        {% for point in sales_points %}
+        <article class="tpv-card"><div class="tpv-card-head"><span class="tpv-point-icon"><i class="fas fa-store"></i></span><div><h3 class="tpv-point-name">{{ point.name }}</h3>{% if point.code %}<span class="tpv-point-code">{{ point.code }}</span>{% endif %}</div></div><div class="tpv-card-body">{% if point.uses_tables %}<span class="tpv-capability"><i class="fas fa-chair"></i> {% trans "Servicio en mesa" %}</span>{% else %}<span class="tpv-capability"><i class="fas fa-receipt"></i> {% trans "Venta directa" %}</span>{% endif %}</div><div class="tpv-card-footer">{% if point.catalog_id %}{% if point.uses_tables %}<a class="btn btn-primary w-100 justify-content-center tpv-action" href="{% url 'pos:tpv-tables' project.uuid point.uuid %}"><i class="fas fa-chair"></i> {% trans "Seleccionar mesa" %}<i class="fas fa-arrow-right ms-auto"></i></a>{% else %}<form method="post" action="{% url 'pos:tpv-open-order' project.uuid point.uuid %}">{% csrf_token %}<button class="btn btn-primary w-100 justify-content-center tpv-action" type="submit"><i class="fas fa-plus"></i> {% trans "Abrir comanda" %}<i class="fas fa-arrow-right ms-auto"></i></button></form>{% endif %}{% else %}<p class="tpv-no-catalog mb-0"><i class="fas fa-exclamation-circle me-1"></i> {% trans "Este punto de venta necesita un catálogo." %}</p>{% endif %}</div></article>
+        {% empty %}<div class="tpv-empty"><i class="fas fa-store-slash fa-2x mb-3 d-block"></i>{% trans "No hay puntos de venta activos para este proyecto." %}</div>{% endfor %}
+    </section>
+</div></div>
+{% endblock central_content %}

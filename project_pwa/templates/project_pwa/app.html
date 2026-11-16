@@ -46,7 +46,9 @@
  } 
 	main .pwa-main-text, h1 { color:var(--room-color); font-size:var(--room-size); text-align:center; } 
 	h1 { margin:0; } 
-	main button { margin:2rem 0; padding:1rem 1.5rem; border:1px solid var(--button-border); border-radius:.75rem; background:var(--button-bg); color:var(--lock-text); font-size:var(--lock-size); } 
+	main button { margin:2rem 0; padding:1rem 1.5rem; border:1px solid var(--button-border); border-radius:.75rem; background:var(--button-bg); color:var(--lock-text); font-size:var(--lock-size); }
+	.pwa-lock-list { display:flex; flex-direction:column; align-items:stretch; gap:1rem; margin:2rem 0; }
+	.pwa-lock-list .pwa-lock { margin:0; }
 	.pwa-lock:disabled { cursor:wait; opacity:.7; }
 	.pwa-lock.is-opening::before { display:inline-block; width:1em; height:1em; margin-right:.55em; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; content:''; vertical-align:-.12em; animation:pwa-spin .7s linear infinite; }
 	.pwa-lock.is-opened { background:#dcfce7; border-color:#16a34a; color:#166534; }
@@ -79,7 +81,7 @@ footer {
     <header><span></span>{% if pwa.app_logo %}<img src="{{ pwa.app_logo.url }}" alt="{{ pwa.name }}">{% elif pwa.logo %}<img src="{{ pwa.logo.url }}" alt="{{ pwa.name }}">{% else %}<strong>{{ pwa.name }}</strong>{% endif %}<form method="post" action="{% url 'project-pwa-logout' pwa.uuid %}">{% csrf_token %}<button type="submit" class="pwa-logout">Salir</button></form></header>
     <main{% if pwa.app_background %} style="background: url('{{ pwa.app_background.url }}') center / cover"{% endif %}>
         <h1>Habitación {{ guest_data.room_name }}</h1>
-        {% for lock in guest_data.locks %}<button type="button" class="pwa-lock" data-open-url="{% url 'project-pwa-open-lock' pwa.uuid lock.id %}">{{ lock.name }}</button>{% empty %}<p>No hay cerraduras disponibles.</p>{% endfor %}
+        <div class="pwa-lock-list">{% for lock in guest_data.locks %}<button type="button" class="pwa-lock" data-open-url="{% url 'project-pwa-open-lock' pwa.uuid lock.id %}">{{ lock.name }}</button>{% empty %}<p>No hay cerraduras disponibles.</p>{% endfor %}</div>
     </main>
         {% if content.footer_text %}<footer>{{ content.footer_text }}</footer>{% endif %}
     <script>

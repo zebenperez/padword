@@ -3,12 +3,15 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
+from drf_spectacular.utils import extend_schema
+from .logging import RequestIPLoggingMixin
 
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from .models_serializers import GuestSerializer, LockSerializer, RoomSerializer, GuestCarSerializer, VehiclePlateSerializer, PlateTypeSerializer, WristbandAccessSerializer
+from .schema_serializers import EmptySerializer, GuestCarCreateRequestSerializer, GuestCreateRequestSerializer
 
 from guest.models import BackgroundJob, Guest, GuestCar, Regime, GuestRegime, GuestType
 from guest.background_jobs import create_close_bands_job
@@ -32,7 +35,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-class GuestViewSet(viewsets.ModelViewSet):
+class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     """
     API endpoint that allows users to be viewed or edited.
     """
@@ -55,6 +58,16 @@ class GuestViewSet(viewsets.ModelViewSet):
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Guest.objects.none()
 
+    def get_project_guest(self, guest_uuid):
+        """Return a guest only when it belongs to the authenticated project."""
+        pu = ProjectUser.objects.get(username=self.request.user.username)
+        return Guest.objects.get(UUID=guest_uuid, project_id=pu.project_uuid)
+
+    @extend_schema(
+        request=GuestCreateRequestSerializer,
+        responses={201: GuestSerializer},
+        description="Crea un huésped. `plate_type` es un código y usa `01` por defecto.",
+    )
     def create(self, request):
         try:
             pu = ProjectUser.objects.get(username=self.request.user.username)
@@ -73,7 +86,10 @@ class GuestViewSet(viewsets.ModelViewSet):
             }
             #print(data)
             lock_code = request.POST.get("lock_code", "")
-            plates = request.POST.get("plates", "")
+            # ``plates`` is kept for backwards compatibility.  New clients can
+            # send a single optional ``plate`` value instead.
+            plates = request.POST.get("plate", request.POST.get("plates", ""))
+            plate_type_code = request.POST.get("plate_type", "01")
             regime = request.POST.get("regime", "")   
 
             if len(data["mobile"]) < 9 and lock_code == "":
@@ -91,8 +107,13 @@ class GuestViewSet(viewsets.ModelViewSet):
                 guest_data["lock_code_err"] = lock_code_err if "error" in lock_code_err.lower() else "" 
                 guest_data["lock_code"] = guest.lock_code 
 
-                #Gestión de matrículas
-                guest.add_plates(plates)
+                # Gestión de matrículas.  Plate types are identified by their
+                # code; the default type (01, 24 hours) is optional too.
+                if plates:
+                    plate_type = PlateType.objects.filter(
+                        code=plate_type_code
+                    ).first()
+                    guest.add_plates(plates, plate_type=plate_type)
 
                 #Gestión de régimen
                 guest.update_regime(regime)
@@ -108,7 +129,7 @@ class GuestViewSet(viewsets.ModelViewSet):
 
     def retrieve(self, request, pk=None):
         try:
-            guest = Guest.objects.get(UUID=pk)
+            guest = self.get_project_guest(pk)
             logger.info("[{}]: \"Guest {} {} retrieved\"".format(self.request.user, guest.name, guest.surname))
             return Response(self.serializer_class(guest).data, status=status.HTTP_200_OK)
         except Exception as e:
@@ -117,7 +138,7 @@ class GuestViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, pk=None):
         try:
-            guest = Guest.objects.get(UUID=pk)
+            guest = self.get_project_guest(pk)
             guest_name = "{} {}".format(guest.name, guest.surname)
             GuestUser.delete_by_guest(guest.UUID)
             guest.delete_all()
@@ -130,7 +151,7 @@ class GuestViewSet(viewsets.ModelViewSet):
 
     def update(self, request, pk=None):
         try:
-            guest = Guest.objects.get(UUID=pk)
+            guest = self.get_project_guest(pk)
             update_dates = False
             update_codes = False
             data = {}
@@ -266,7 +287,7 @@ class GuestViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def get_locks(self, request):
         try:
-            guest = Guest.objects.get(UUID = request.GET["UUID"])
+            guest = self.get_project_guest(request.GET["UUID"])
             logger.info("[{}]: \"Get locks of guest {} {}\"".format(self.request.user, guest.name, guest.surname))
             return Response(guest.get_locks_json(), status=status.HTTP_200_OK)
         except Exception as e:
@@ -320,7 +341,7 @@ class GuestViewSet(viewsets.ModelViewSet):
         try:
             guest_uuid = request.POST["UUID"]
             code = request.POST["lock_code"]
-            guest = Guest.objects.get(UUID=guest_uuid)
+            guest = self.get_project_guest(guest_uuid)
             codes_err = guest.change_all_key_code(code)
 
             if "Error" in codes_err:
@@ -338,7 +359,7 @@ class GuestViewSet(viewsets.ModelViewSet):
         try:
             guest_uuid = request.POST["UUID"]
             code = reverse_cardkey(request.POST["card"])
-            guest = Guest.objects.get(UUID=guest_uuid)
+            guest = self.get_project_guest(guest_uuid)
             guest.add_all_key_card(code)
             logger.info("[{}]: \"Added card to guest {} {}\"".format(self.request.user, guest.name, guest.surname))
             return Response(guest.get_locks_json(), status=status.HTTP_200_OK)
@@ -351,7 +372,7 @@ class GuestViewSet(viewsets.ModelViewSet):
         try:
             guest_uuid = request.POST["UUID"]
             code = reverse_cardkey(request.POST["card"])
-            guest = Guest.objects.get(UUID=guest_uuid)
+            guest = self.get_project_guest(guest_uuid)
             guest.remove_all_key_cards(code)
             logger.info("[{}]: \"Removed card of guest {} {}\"".format(self.request.user, guest.name, guest.surname))
             return Response(guest.get_locks_json(), status=status.HTTP_200_OK)
@@ -363,9 +384,9 @@ class GuestViewSet(viewsets.ModelViewSet):
     def get_pwa_url(self, request):
         try:
             guest_uuid = request.GET["UUID"]
-            guest = Guest.objects.get(UUID=guest_uuid)
+            guest = self.get_project_guest(guest_uuid)
             logger.info("[{}]: \"Get PWA url of guest {} {}\"".format(self.request.user, guest.name, guest.surname))
-            pwa_url = request.build_absolute_uri(reverse("guest-access-auto", kwargs = {'guest_uuid': guest.UUID}))
+            pwa_url = guest.pwa_link
             return Response({'link': '{}'.format(pwa_url)}, status=status.HTTP_200_OK)
         except Exception as e:
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
@@ -375,7 +396,10 @@ class GuestViewSet(viewsets.ModelViewSet):
     def get_guest_by_ext_id(self, request):
         try:
             guest_ext_id = request.GET["ext_id"]
-            guest = Guest.objects.filter(ext_id = guest_ext_id).first()
+            pu = ProjectUser.objects.get(username=self.request.user.username)
+            guest = Guest.objects.filter(
+                project_id=pu.project_uuid, ext_id=guest_ext_id
+            ).first()
             if guest == None:
                 logger.error("[{}]: \"Guest not found! - ext_id: {}\"".format(self.request.user, guest_ext_id))
                 return Response({"error": True, 'msg': 'Guest not found!'})
@@ -396,7 +420,10 @@ class GuestViewSet(viewsets.ModelViewSet):
     def get_all_guest_by_ext_id(self, request):
         try:
             guest_ext_id = request.GET["ext_id"]
-            guest_list = Guest.objects.filter(ext_id = guest_ext_id)
+            pu = ProjectUser.objects.get(username=self.request.user.username)
+            guest_list = Guest.objects.filter(
+                project_id=pu.project_uuid, ext_id=guest_ext_id
+            )
             logger.info("[{}]: \"Get all guest by ext_id {}\"".format(self.request.user, guest_ext_id))
             return Response(GuestSerializer(guest_list, many=True).data, status=status.HTTP_200_OK)
         except Exception as e:
@@ -407,7 +434,10 @@ class GuestViewSet(viewsets.ModelViewSet):
     def get_locks_by_ext_id(self, request):
         try:
             guest_ext_id = request.GET["ext_id"]
-            guest = Guest.objects.filter(ext_id = guest_ext_id).first()
+            pu = ProjectUser.objects.get(username=self.request.user.username)
+            guest = Guest.objects.filter(
+                project_id=pu.project_uuid, ext_id=guest_ext_id
+            ).first()
             if guest == None:
                 logger.error("[{}]: \"Guest not found!\"".format(self.request.user))
                 return Response({"error": True, 'msg': 'Guest not found!'})
@@ -660,7 +690,7 @@ class GuestViewSet(viewsets.ModelViewSet):
             return Response(data={'error': 'true', 'msg': "Bad request!"}, status=status.HTTP_400_BAD_REQUEST)
 
 
-class LockViewSet(viewsets.ModelViewSet):
+class LockViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     """
     API endpoint that allows users to be viewed or edited.
     """
@@ -996,7 +1026,7 @@ class LockViewSet(viewsets.ModelViewSet):
             return Response({"error": 'true', 'msg': 'Bad request!'})
 
 
-class RoomViewSet(viewsets.ModelViewSet):
+class RoomViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     """
     API endpoint that allows users to be viewed or edited.
     """
@@ -1044,10 +1074,12 @@ class RoomViewSet(viewsets.ModelViewSet):
         return Response(response, status=status.HTTP_403_FORBIDDEN)
 
 
-class SensiboViewSet(viewsets.ViewSet):
+class SensiboViewSet(RequestIPLoggingMixin, viewsets.ViewSet):
     """
     A simple ViewSet for listing or retrieving users.
     """
+    serializer_class = EmptySerializer
+
     def list(self, request):
         try:
             pu = ProjectUser.objects.get(username=self.request.user.username)
@@ -1092,10 +1124,12 @@ class SensiboViewSet(viewsets.ViewSet):
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Response({"error": True, 'msg': 'Bad request!'})
 
-class TicketViewSet(viewsets.ViewSet):
+class TicketViewSet(RequestIPLoggingMixin, viewsets.ViewSet):
     """
     A simple ViewSet for listing or retrieving users.
     """
+    serializer_class = EmptySerializer
+
     @action(detail=False, methods=['POST'])
     def get_tickets(self, request):
         try:
@@ -1184,7 +1218,7 @@ class TicketViewSet(viewsets.ViewSet):
             return Response({"error": True, 'msg': 'Bad request!'})
 
 
-class DepositBoxViewSet(viewsets.ModelViewSet):
+class DepositBoxViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     """
     API endpoint that allows users to be viewed or edited.
     """
@@ -1341,7 +1375,7 @@ class DepositBoxViewSet(viewsets.ModelViewSet):
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Response({"error": True, 'msg': 'Bad request!'})
 
-class GuestCarViewSet(viewsets.ModelViewSet):
+class GuestCarViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     """
     API endpoint that allows users to be viewed or edited.
     """
@@ -1363,6 +1397,7 @@ class GuestCarViewSet(viewsets.ModelViewSet):
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return GuestCar.objects.none()
 
+    @extend_schema(request=GuestCarCreateRequestSerializer, responses={201: GuestCarSerializer})
     def create(self, request):
         try:
             pu = ProjectUser.objects.get(username=self.request.user.username)
@@ -1374,6 +1409,7 @@ class GuestCarViewSet(viewsets.ModelViewSet):
 
             ext_id = request.POST.get('ext_id', "")
             number = request.POST.get('plate', "")
+            plate_type_uuid = request.POST.get('plate_type', "")
             guest = Guest.objects.filter(project_id=pu.project_uuid, ext_id=ext_id).first()
 
             if guest == None:
@@ -1381,7 +1417,23 @@ class GuestCarViewSet(viewsets.ModelViewSet):
                 logger.error("[{}]: \"{}\"".format(self.request.user, msg))
                 return Response(data={'error': 'true', 'msg': msg}, status=status.HTTP_400_BAD_REQUEST)
 
-            gc, created = GuestCar.objects.get_or_create(number=number, guest=guest)
+            plate_type = None
+            if plate_type_uuid:
+                plate_type = PlateType.objects.filter(uuid=plate_type_uuid).first()
+                if plate_type is None:
+                    return Response(
+                        data={'error': 'true', 'msg': 'Plate type not found!'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            gc, created = GuestCar.objects.get_or_create(
+                number=number,
+                guest=guest,
+                defaults={'plate_type': plate_type},
+            )
+            if not created and plate_type_uuid and gc.plate_type_id != plate_type.id:
+                gc.plate_type = plate_type
+                gc.save(update_fields=['plate_type'])
             logger.info("[{}]: \"Guest Car {} created for guest {} {}\"".format(self.request.user, number, guest.name, guest.surname))
             gc_data = self.serializer_class(gc).data
             return Response(data=gc_data, status=status.HTTP_201_CREATED)
@@ -1423,7 +1475,7 @@ class GuestCarViewSet(viewsets.ModelViewSet):
         return Response(response, status=status.HTTP_403_FORBIDDEN)
 
 
-class VehiclePlateViewSet(viewsets.ModelViewSet):
+class VehiclePlateViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     """Manage vehicle plates belonging to the authenticated user's project."""
     queryset = VehiclePlate.objects.none()
     serializer_class = VehiclePlateSerializer
@@ -1461,11 +1513,31 @@ class VehiclePlateViewSet(viewsets.ModelViewSet):
         plate_types = PlateType.objects.all().order_by('name')
         return Response(PlateTypeSerializer(plate_types, many=True).data)
 
+    @action(detail=False, methods=['GET'], url_path='access-plates')
+    def access_plates(self, request):
+        """Return project plates and plates belonging to guests currently staying."""
+        project_uuid = self.get_project_uuid()
+        now = timezone.now()
+        guest_cars = GuestCar.objects.filter(
+            guest__project_id=project_uuid,
+            guest__check_in__lte=now,
+            guest__check_out__gte=now,
+        ).select_related('guest', 'plate_type')
 
-class AccessZoneViewSet(viewsets.ViewSet):
+        return Response({
+            'vehicle_plates': VehiclePlateSerializer(
+                self.get_queryset(), many=True, context=self.get_serializer_context()
+            ).data,
+            'guest_cars': GuestCarSerializer(guest_cars, many=True).data,
+        })
+
+
+class AccessZoneViewSet(RequestIPLoggingMixin, viewsets.ViewSet):
     """
     A simple ViewSet for access zones.
     """
+    serializer_class = EmptySerializer
+
     @action(detail=False, methods=['POST'])
     def get_access(self, request):
         try:

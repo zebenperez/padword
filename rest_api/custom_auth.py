@@ -1,12 +1,13 @@
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
+from .logging import RequestIPLoggingMixin
 
 import logging
 logger = logging.getLogger(__name__)
 
 
-class CustomAuthToken(ObtainAuthToken):
+class CustomAuthToken(RequestIPLoggingMixin, ObtainAuthToken):
 
     def post(self, request, *args, **kwargs):
         try:

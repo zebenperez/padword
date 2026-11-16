@@ -15,7 +15,7 @@ class VehiclePlateForm(forms.ModelForm):
             raise forms.ValidationError("Introduce una matrícula válida.")
         if self.project and VehiclePlate.objects.filter(
             project=self.project, plate_normalized=plate_normalized
-        ).exists():
+        ).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Esta matrícula ya está registrada en el proyecto.")
         return plate
 

@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block central_content %}
+<div class="content mt-4">
+    <div class="toolbar-content">
+        <h2 class="pathway b-right">{% trans 'Platform users' %} · {{ project.name }}</h2>
+        <a class="btn btn-outline-secondary" href="{% url 'projects-manager-admin-details' project.id %}">{% trans 'Back to project' %}</a>
+    </div>
+
+    {% if messages %}{% for message in messages %}
+        <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-success{% endif %}">{{ message }}</div>
+    {% endfor %}{% endif %}
+
+    {% include 'web/projects-manager-admin/project-users-panel.html' %}
+</div>
+{% endblock central_content %}

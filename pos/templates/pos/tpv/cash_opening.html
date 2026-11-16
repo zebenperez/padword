@@ -1,0 +1,28 @@
+{% extends "pos/tpv/base.html" %}
+{% load i18n %}
+
+{% block central_content %}
+<style>
+    .tpv-cash-opening { min-height:100vh; display:grid; place-items:center; padding:clamp(1rem,3vw,2.5rem); background:radial-gradient(circle at top right,#e2f0fb 0,transparent 30rem),#f5f8fb; }
+    .tpv-cash-card { width:min(100%,520px); overflow:hidden; border:1px solid #e1e9f0; border-radius:19px; background:#fff; box-shadow:0 .8rem 2rem rgba(28,59,85,.12); }
+    .tpv-cash-card-head { padding:1.4rem 1.5rem; color:#fff; background:linear-gradient(135deg,#246a9e,#17496f); }
+    .tpv-cash-card-head small { opacity:.8; }
+    .tpv-cash-card-head h1 { margin:.3rem 0 0; font-size:1.15rem; font-weight:750; }
+    .tpv-cash-card-body { padding:clamp(1.5rem,4vw,2.3rem); }
+    .tpv-cash-icon { width:58px; height:58px; display:grid; place-items:center; margin-bottom:1.25rem; border-radius:16px; color:#2672a8; background:#e9f4fb; font-size:1.5rem; }
+    .tpv-cash-card h2 { color:#233a4e; font-size:1.4rem; font-weight:750; }
+    .tpv-cash-help { color:#6d7f8e; line-height:1.5; }
+    .tpv-cash-field { position:relative; }
+    .tpv-cash-field .form-control { min-height:56px; padding-right:4.5rem; border-radius:10px; font-size:1.25rem; font-weight:700; text-align:center; }
+    .tpv-currency { position:absolute; right:1rem; top:50%; color:#627889; font-weight:700; transform:translateY(-50%); }
+    .tpv-cash-save { min-height:52px; border-radius:9px; font-weight:750; }
+    .tpv-cash-back { color:#728492; font-size:.82rem; }
+</style>
+<div class="tpv-cash-opening"><section class="tpv-cash-card">
+    <header class="tpv-cash-card-head"><small>{% trans "Apertura de caja diaria" %}</small><h1>{{ sales_point.name }}</h1></header>
+    <div class="tpv-cash-card-body"><span class="tpv-cash-icon"><i class="fas fa-cash-register"></i></span><h2>{% trans "Fondo de caja" %}</h2><p class="tpv-cash-help mb-4">{% trans "Es el primer acceso a este punto de venta hoy. Indica el efectivo con el que comienza la caja para poder cuadrarla al cierre." %}</p>
+        <form method="post">{% csrf_token %}<div class="mb-4"><label class="form-label fw-bold" for="{{ form.opening_amount.id_for_label }}">{{ form.opening_amount.label }}</label><div class="tpv-cash-field">{{ form.opening_amount }}<span class="tpv-currency">{{ sales_point.catalog.currency|default:'EUR' }}</span></div>{% if form.opening_amount.errors %}<div class="text-danger small mt-2">{{ form.opening_amount.errors }}</div>{% endif %}</div><button class="btn btn-primary w-100 tpv-cash-save" type="submit"><i class="fas fa-unlock-alt me-2"></i>{% trans "Abrir caja" %}</button></form>
+        <a class="d-block text-center mt-3 tpv-cash-back" href="{% url 'pos:tpv-sales-points' project.uuid %}"><i class="fas fa-arrow-left me-1"></i>{% trans "Volver a puntos de venta" %}</a>
+    </div>
+</section></div>
+{% endblock central_content %}

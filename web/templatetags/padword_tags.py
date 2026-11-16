@@ -473,6 +473,8 @@ def get_main_menu(context, user, path="", active=""):
             return {'user': user, 'menu': "project_satadmin", "active": active}
         if user.groups.filter(name="project_manager").exists():
             return {'user': user, 'menu': "project_manager", "active": active}
+        if user.groups.filter(name="project_manager_admin").exists():
+            return {'user': user, 'menu': "project_manager_admin", "active": active}
         if user.groups.filter(name="admins").exists() or user.is_superuser:
             return {'user': user, 'menu': "admins", "active": active}
     except:

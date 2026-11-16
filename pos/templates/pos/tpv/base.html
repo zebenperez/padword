@@ -1,0 +1,26 @@
+{% load i18n static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}TPV{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.7.2/css/all.css">
+    <style>
+        html, body { min-height: 100%; background: #f4f7fa; color: #223447; }
+        .tpv-fullscreen { position: fixed; right: 1rem; bottom: 1rem; z-index: 20; border-radius: 999px; box-shadow: 0 .25rem .9rem rgba(25, 53, 79, .2); }
+    </style>
+</head>
+<body>
+    <main>{% block central_content %}{% endblock %}</main>
+    <button class="btn btn-light btn-sm tpv-fullscreen" type="button" onclick="tpvFullscreen()"><i class="fas fa-expand"></i> {% trans "Pantalla completa" %}</button>
+    <script>
+        function tpvFullscreen() {
+            const root = document.documentElement;
+            if (!document.fullscreenElement && root.requestFullscreen) root.requestFullscreen();
+            else if (document.exitFullscreen) document.exitFullscreen();
+        }
+    </script>
+</body>
+</html>

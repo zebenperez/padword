@@ -24,6 +24,9 @@
         <li class="nav-item"><a class="nav-link {%if active == "vehicle-access"%}active{%endif%}" href="{% url "vehicle_access:vehicle-plates" %}">
             <i class="fas fa-car"></i> {% trans "Acceso de vehículos" %} </a> </li>
         <hr/>
+        <li class="nav-item"><a class="nav-link {%if active == "pos"%}active{%endif%}" href="{% url "pos:catalog-list" %}">
+            <i class="fas fa-cash-register"></i> {% trans "TPV 2" %} </a> </li>
+        <hr/>
         <li class="nav-item"><a class="nav-link {%if active == "devices"%}active{%endif%}" href="{% url "devices" %}">
             <i class="fas fa-tablet-alt"></i> {% trans "Tablets" %} </a> </li>
         <hr/>
@@ -289,6 +292,12 @@
         <hr/>
         <li class="nav-item"><a class="nav-link {%if active == "companies"%}active{%endif%}" 
             href="{%url "projects-manager-companies"%}"> <i class="fas fa-home"></i> {% trans "Companies" %} </a> </li>
+    {% elif menu == "project_manager_admin" %}
+        <li class="nav-item"><a class="nav-link {%if active == "projects"%}active{%endif%}" href="{% url "projects-manager-admin" %}">
+            <i class="far fa-folder-open"></i> {% trans "Projects" %} </a> </li>
+        <hr/>
+        <li class="nav-item"><a class="nav-link" href="{% url "companies" %}">
+            <i class="fas fa-home"></i> {% trans "Companies" %} </a> </li>
     {% endif %}
     </ul>
 {% else %}

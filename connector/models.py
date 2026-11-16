@@ -166,6 +166,8 @@ class ProjectRoomraccoonUser(models.Model):
     token = models.CharField(max_length=255, verbose_name=_('Token'), default="")
     pms = models.CharField(max_length=255, verbose_name=_('PMS'), default="")
     hotel = models.CharField(max_length=255, verbose_name=_('Hotel'), default="")
+    ini_time = models.TimeField(_("Initial Time"), blank=True, default=datetime.time(14, 00))
+    end_time = models.TimeField(_("End Time"), blank=True, default=datetime.time(12, 00))
     project_uuid = models.CharField(max_length=255, verbose_name=_('Project UUID'), default="")
 
     @property

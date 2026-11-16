@@ -33,7 +33,7 @@
         <div class="input-group">
             <input type="time" class="form-control input lock-cron" id="time" name="time" value="{{user_lock.time_schedule_tasks}}"
                 onchange="$('#btn-time').data('time', $(this).val())"/>
-            <a id="btn-time" class="btn btn-sm ark input-group-text" data-url="{%url "project-set-lock-schedule"%}" data-target="" data-time=""
+            <a id="btn-time" class="btn btn-sm ark input-group-text lock-schedule-save" data-url="{%url "project-set-lock-schedule"%}" data-target="" data-time=""
                 data-obj_id="{{user_lock.id}}" data-project_uuid="{{obj.uuid}}"> <i class="fas fa-chevron-right"></i></a>
         </div>
     </div>
