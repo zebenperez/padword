@@ -1,0 +1,45 @@
+<script>
+    (() => {
+        function csrfToken() {
+            return document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || '';
+        }
+
+        document.addEventListener('click', async event => {
+            const button = event.target.closest('.pwa-lock');
+            if (!button || button.disabled) return;
+
+            const status = button.querySelector('[data-lock-status]') || button;
+            const label = status.textContent;
+            const restoreButton = () => {
+                button.classList.remove('is-opening', 'is-opened');
+                button.removeAttribute('aria-busy');
+                status.textContent = label;
+                button.disabled = false;
+            };
+
+            button.disabled = true;
+            button.setAttribute('aria-busy', 'true');
+            button.classList.add('is-opening');
+            status.textContent = 'Abriendo…';
+            try {
+                const response = await fetch(button.dataset.openUrl, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: {'X-CSRFToken': decodeURIComponent(csrfToken())},
+                });
+                const data = await response.json();
+                if (!data.ok) {
+                    alert(data.error || 'La cerradura no se ha podido abrir.');
+                    restoreButton();
+                    return;
+                }
+                button.classList.replace('is-opening', 'is-opened');
+                button.removeAttribute('aria-busy');
+                status.textContent = 'Abierta ✓';
+                setTimeout(restoreButton, 1800);
+            } catch (_) {
+                alert('La cerradura no se ha podido abrir. Comprueba tu conexión.');
+                restoreButton();
+            }
+        });
+    })();
+</script>

@@ -1,3 +1,4 @@
+from django.db.models import prefetch_related_objects
 from rest_framework import serializers
 from guest.models import Guest, GuestCar
 from guest.wristband_models import WristbandAccess
@@ -36,6 +37,21 @@ from vehicle_access.models import PlateType, VehiclePlate, normalize_plate
 #        model = Sex 
 #        fields = ['name']
 #
+class PlateTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PlateType
+        fields = ['name', 'code', 'ini_hour', 'end_hour']
+
+
+class GuestVehicleSerializer(serializers.ModelSerializer):
+    plate = serializers.CharField(source='number', read_only=True)
+    plate_type = PlateTypeSerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = GuestCar
+        fields = ['plate', 'plate_type']
+
+
 class GuestSerializer(serializers.HyperlinkedModelSerializer):
 #    activity = ActivitySerializer(many=False, read_only=True)
 #    country = CountrySerializer(many=False, read_only=True)
@@ -47,7 +63,12 @@ class GuestSerializer(serializers.HyperlinkedModelSerializer):
 #    #area = AreaSerializer(many=True, read_only=True, source="teacher_area")
     lock_code = serializers.SerializerMethodField()
     plates = serializers.SerializerMethodField()
+    cars = GuestVehicleSerializer(many=True, read_only=True)
     regime = serializers.SerializerMethodField()
+
+    def to_representation(self, instance):
+        prefetch_related_objects([instance], 'cars__plate_type')
+        return super().to_representation(instance)
 
     def get_lock_code(self, obj):
         return obj.lock_code
@@ -61,7 +82,7 @@ class GuestSerializer(serializers.HyperlinkedModelSerializer):
 
     class Meta:
         model = Guest
-        fields = ['UUID', 'name', 'surname', 'language', 'mobile', 'email', 'check_in', 'check_out', 'room', 'ext_id', 'pwa_link', 'lock_code', 'plates', 'regime']
+        fields = ['UUID', 'name', 'surname', 'language', 'mobile', 'email', 'check_in', 'check_out', 'room', 'ext_id', 'pwa_link', 'lock_code', 'plates', 'cars', 'regime']
 
 class LockSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
@@ -74,34 +95,50 @@ class RoomSerializer(serializers.HyperlinkedModelSerializer):
         fields = ['uuid', 'alias', 'number', 'order']
 
 class GuestCarSerializer(serializers.HyperlinkedModelSerializer):
-    plate_type = serializers.SlugRelatedField(
-        slug_field='uuid',
+    plate_type_code = serializers.SlugRelatedField(
+        source='plate_type',
+        slug_field='code',
         queryset=PlateType.objects.all(),
         allow_null=True,
         required=False,
     )
     plate_type_name = serializers.CharField(source='plate_type.name', read_only=True)
-    plate_type_code = serializers.CharField(source='plate_type.code', read_only=True)
     ini_hour = serializers.TimeField(source='plate_type.ini_hour', read_only=True)
     end_hour = serializers.TimeField(source='plate_type.end_hour', read_only=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        project_uuid = self.context.get('project_uuid')
+        if project_uuid:
+            self.fields['plate_type_code'].queryset = (
+                PlateType.objects.available_for_project(project_uuid)
+            )
 
     class Meta:
         model = GuestCar
         fields = [
-            'number', 'guest_name', 'date_in', 'date_out', 'plate_type',
-            'plate_type_name', 'plate_type_code', 'ini_hour', 'end_hour',
+            'number', 'guest_name', 'date_in', 'date_out', 'plate_type_code',
+            'plate_type_name', 'ini_hour', 'end_hour',
         ]
 
 
 class VehiclePlateSerializer(serializers.ModelSerializer):
-    plate_type = serializers.SlugRelatedField(
-        slug_field='uuid',
+    plate_type_code = serializers.SlugRelatedField(
+        source='plate_type',
+        slug_field='code',
         queryset=PlateType.objects.all(),
     )
     plate_type_name = serializers.CharField(source='plate_type.name', read_only=True)
-    plate_type_code = serializers.CharField(source='plate_type.code', read_only=True)
     ini_hour = serializers.TimeField(source='plate_type.ini_hour', read_only=True)
     end_hour = serializers.TimeField(source='plate_type.end_hour', read_only=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        project_uuid = self.context.get('project_uuid')
+        if project_uuid:
+            self.fields['plate_type_code'].queryset = (
+                PlateType.objects.available_for_project(project_uuid)
+            )
 
     def validate(self, attrs):
         plate = attrs.get('plate', self.instance.plate if self.instance else '')
@@ -129,15 +166,9 @@ class VehiclePlateSerializer(serializers.ModelSerializer):
     class Meta:
         model = VehiclePlate
         fields = [
-            'uuid', 'plate', 'plate_type', 'plate_type_name', 'plate_type_code',
+            'uuid', 'plate', 'plate_type_name', 'plate_type_code',
             'ini_hour', 'end_hour',
         ]
-
-
-class PlateTypeSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = PlateType
-        fields = ['uuid', 'name', 'code', 'ini_hour', 'end_hour']
 
 
 class WristbandAccessSerializer(serializers.HyperlinkedModelSerializer):

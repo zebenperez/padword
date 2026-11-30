@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n padword_tags %}
 
 
 <table class="table table-striped table-hover" id="main-table">
@@ -19,7 +19,7 @@
             </td>
             <td>{{ item.uuid }}</td>
             <td class="d-flex justify-content-end">
-                <a class="me-1 btn btn-xs ark" data-url="{% url "projects-manager-companies-form" %}" data-target-modal="common-modal" 
+                <a class="me-1 btn btn-xs ark" data-url="{% project_workspace_url 'companies-form' %}" data-target-modal="common-modal" 
                     data-obj_id="{{item.id}}"><i class="fas fa-edit"></i></a>  
             </td>
         </tr>

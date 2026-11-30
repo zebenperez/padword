@@ -1,0 +1,86 @@
+{% load i18n %}
+
+<div class="card mb-3">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <strong>{% trans "Tipos globales" %}</strong>
+        <span class="badge bg-success">{% trans "Activos" %}</span>
+    </div>
+    <div class="card-body p-3">
+        <p class="text-secondary small mb-2">{% trans "Estos tipos están disponibles para todos los proyectos y solo se pueden consultar aquí." %}</p>
+        <div class="row g-2">
+            {% for plate_type in global_plate_type_list %}
+                <div class="col-lg-4 col-md-6">
+                    <div class="p-sale p-2 h-100">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <strong>{{ plate_type.name }}</strong>
+                            <span class="badge bg-success">{% trans "Global activo" %}</span>
+                        </div>
+                        <div class="row g-2 small">
+                            <div class="col-4 text-secondary">{% trans "Código" %}</div><div class="col-8">{{ plate_type.code|default:"-" }}</div>
+                            <div class="col-4 text-secondary">{% trans "Hora de inicio" %}</div><div class="col-8">{{ plate_type.ini_hour|default:"-" }}</div>
+                            <div class="col-4 text-secondary">{% trans "Hora de fin" %}</div><div class="col-8">{{ plate_type.end_hour|default:"-" }}</div>
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <p class="text-secondary mb-0">{% trans "No hay tipos globales definidos." %}</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center gap-2">
+        <strong>{% trans "Tipos propios del proyecto" %}</strong>
+        <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#add-project-plate-type-modal">{% trans "Añadir" %}</button>
+    </div>
+    <div class="card-body p-3">
+        <div class="row g-2">
+            {% for plate_type in project_plate_type_list %}
+                <div class="col-lg-6">
+                    <form method="post" action="{% url 'project-plate-type-manage' %}" class="p-sale p-2 h-100">
+                        {% csrf_token %}
+                        <input type="hidden" name="project_id" value="{{ obj.id }}">
+                        <input type="hidden" name="plate_type_id" value="{{ plate_type.id }}">
+                        <div class="row g-2 align-items-end small">
+                            <div class="col-md-7"><label class="form-label" for="plate-type-name-{{ plate_type.id }}">{% trans "Nombre" %}</label><input id="plate-type-name-{{ plate_type.id }}" class="form-control" type="text" name="name" value="{{ plate_type.name }}" required></div>
+                            <div class="col-md-5 d-flex justify-content-md-end gap-2"><button class="btn btn-sm btn-outline-primary" type="submit" name="action" value="update" aria-label="{% trans 'Guardar' %}"><i class="fas fa-save" aria-hidden="true"></i><span class="visually-hidden">{% trans "Guardar" %}</span></button><button class="btn btn-sm btn-outline-danger" type="submit" name="action" value="delete" onclick="return confirm('{% trans '¿Seguro que quieres eliminar este tipo?' %}')"><i class="fas fa-trash" aria-hidden="true"></i><span class="visually-hidden">{% trans "Eliminar" %}</span></button></div>
+                            <div class="col-md-4"><label class="form-label" for="plate-type-code-{{ plate_type.id }}">{% trans "Código" %}</label><input id="plate-type-code-{{ plate_type.id }}" class="form-control" type="text" name="code" value="{{ plate_type.code|default:'' }}"></div>
+                            <div class="col-md-4"><label class="form-label" for="plate-type-ini-{{ plate_type.id }}">{% trans "Hora de inicio" %}</label><input id="plate-type-ini-{{ plate_type.id }}" class="form-control" type="time" name="ini_hour" value="{{ plate_type.ini_hour|time:'H:i' }}"></div>
+                            <div class="col-md-4"><label class="form-label" for="plate-type-end-{{ plate_type.id }}">{% trans "Hora de fin" %}</label><input id="plate-type-end-{{ plate_type.id }}" class="form-control" type="time" name="end_hour" value="{{ plate_type.end_hour|time:'H:i' }}"></div>
+                        </div>
+                    </form>
+                </div>
+            {% empty %}
+                <p class="text-secondary mb-0">{% trans "Este proyecto no tiene tipos propios." %}</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="add-project-plate-type-modal" tabindex="-1" aria-labelledby="add-project-plate-type-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="post" action="{% url 'project-plate-type-manage' %}">
+                {% csrf_token %}
+                <input type="hidden" name="project_id" value="{{ obj.id }}">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="add-project-plate-type-title">{% trans "Añadir tipo propio" %}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Cerrar' %}"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label" for="new-plate-type-name">{% trans "Nombre" %}</label><input id="new-plate-type-name" class="form-control" type="text" name="name" required></div>
+                        <div class="col-md-6"><label class="form-label" for="new-plate-type-code">{% trans "Código" %}</label><input id="new-plate-type-code" class="form-control" type="text" name="code"></div>
+                        <div class="col-md-6"><label class="form-label" for="new-plate-type-ini">{% trans "Hora de inicio" %}</label><input id="new-plate-type-ini" class="form-control" type="time" name="ini_hour"></div>
+                        <div class="col-md-6"><label class="form-label" for="new-plate-type-end">{% trans "Hora de fin" %}</label><input id="new-plate-type-end" class="form-control" type="time" name="end_hour"></div>
+                    </div>
+                </div>
+                <div class="modal-footer d-grid d-sm-flex justify-content-sm-end gap-2">
+                    <button class="btn btn-outline-secondary px-4" type="button" data-bs-dismiss="modal">{% trans "Cancelar" %}</button>
+                    <button class="btn btn-primary px-4" type="submit" name="action" value="create">{% trans "Añadir" %}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

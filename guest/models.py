@@ -160,7 +160,7 @@ class Guest(models.Model):
     def legacy_pwa_link(self):
         """Original long URL for the legacy PWA (kept for compatibility)."""
         try:
-            return "{}{}".format(settings.MAIN_URL, reverse("guest-access-auto", kwargs = {'guest_uuid': self.UUID}))
+            return "{}{}".format(settings.GUEST_LOCKS_URL, reverse("guest-access-auto", kwargs = {'guest_uuid': self.UUID}))
         except:
             return reverse("guest-access-auto", kwargs = {'guest_uuid': self.UUID})
 
@@ -180,7 +180,7 @@ class Guest(models.Model):
             'guest_uuid': self.UUID,
         })
         try:
-            return "{}{}".format(settings.MAIN_URL, url)
+            return "{}{}".format(settings.GUEST_LOCKS_URL, url)
         except Exception:
             return url
 
@@ -738,7 +738,7 @@ class GuestAccessLink(models.Model):
             'guest-access-short-project',
             kwargs={'project_slug': project_slug, 'code': self.code},
         )
-        return '{}{}'.format(getattr(settings, 'MAIN_URL', ''), url)
+        return '{}{}'.format(getattr(settings, 'GUEST_LOCKS_URL', ''), url)
 
     def __str__(self):
         return '{} ({})'.format(self.code, self.target)

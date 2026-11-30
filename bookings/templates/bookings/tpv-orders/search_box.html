@@ -1,4 +1,4 @@
-{% load i18n padword_tags %}
+{% load i18n static padword_tags %}
 
 <style>
     .tpv-orders-header {
@@ -109,6 +109,51 @@
         box-shadow: none;
         height: 2.2rem;
         width: 100%;
+    }
+    .tpv-orders-select-grid .select2-container {
+        width: 100% !important;
+    }
+    .tpv-orders-select-grid .select2-selection--single {
+        border: 1px solid #dbe4ea;
+        border-radius: .45rem;
+        height: 2.2rem;
+    }
+    .tpv-orders-select-grid .select2-selection--single:focus,
+    .select2-container--open .select2-selection--single {
+        border-color: #8ac9e8;
+        outline: 0;
+    }
+    .tpv-orders-select-grid .select2-selection__rendered {
+        color: #495057;
+        line-height: 2.1rem;
+        padding-left: .75rem;
+    }
+    .tpv-orders-select-grid .select2-selection__placeholder {
+        color: #6c757d;
+    }
+    .tpv-orders-select-grid .select2-selection__arrow {
+        height: 2.1rem;
+        right: .35rem;
+    }
+    .select2-dropdown {
+        border-color: #dbe4ea;
+        border-radius: .45rem;
+        box-shadow: 0 .2rem .8rem rgba(32, 55, 71, .12);
+        overflow: hidden;
+    }
+    .select2-search--dropdown {
+        padding: .45rem;
+    }
+    .select2-search--dropdown .select2-search__field {
+        border-color: #dbe4ea;
+        border-radius: .35rem;
+        outline: 0;
+    }
+    .select2-results__option {
+        padding: .45rem .75rem;
+    }
+    .select2-container--default .select2-results__option--highlighted[aria-selected] {
+        background: #37a6de;
     }
     .tpv-orders-quick-grid {
         display: grid;
@@ -239,8 +284,8 @@
             <div class="tpv-orders-select-grid">
             <div class="tpv-orders-field p-2">
                 <label class="tpv-orders-field-label" for="s-waiter"><i class="fas fa-user-tie"></i>{% trans 'Camarero/a' %}</label>
-                <select name="s-waiter" id="s-waiter" class="autosearch_change form-select form-control"
-                    data-url="{% url search_url %}" data-target="booking-list" data-related="{{related}}">
+                <select name="s-waiter" id="s-waiter" class="autosearch_change form-select form-control tpv-orders-searchable-select"
+                    data-placeholder="{% trans 'Todos los camareros' %}" data-url="{% url search_url %}" data-target="booking-list" data-related="{{related}}">
                     <option value="">{% trans 'Todos los camareros' %}</option>
                     {% for item in waiter_list %}
                         <option value="{{ item.username }}">{{ item.username }}</option>
@@ -248,21 +293,19 @@
                 </select>
             </div>
             <div class="tpv-orders-field p-2">
-                <label class="tpv-orders-field-label" for="s-table-search"><i class="fas fa-chair"></i>{% trans 'Mesa' %}</label>
-                <input type="search" id="s-table-search" list="s-table-options" class="form-control"
-                    autocomplete="off" placeholder="{% trans 'Todas las mesas' %}" />
-                <datalist id="s-table-options">
+                <label class="tpv-orders-field-label" for="s-table"><i class="fas fa-chair"></i>{% trans 'Mesa' %}</label>
+                <select name="s-table" id="s-table" class="autosearch_change form-select form-control tpv-orders-searchable-select"
+                    data-placeholder="{% trans 'Todas las mesas' %}" data-url="{% url search_url %}" data-target="booking-list" data-related="{{related}}">
+                    <option value="">{% trans 'Todas las mesas' %}</option>
                     {% for item in table_list %}
-                        <option value="{{ item.point_of_sale.name }} · {{ item.name }}" data-table-uuid="{{ item.uuid }}"></option>
+                        <option value="{{ item.uuid }}">{{ item.point_of_sale.name }} · {{ item.name }}</option>
                     {% endfor %}
-                </datalist>
-                <input type="hidden" name="s-table" id="s-table" value="" data-target="booking-list"
-                    data-url="{% url search_url %}" data-related="{{related}}" class="autosearch_change" />
+                </select>
             </div>
             <div class="tpv-orders-field p-2">
                 <label class="tpv-orders-field-label" for="s-payment_type"><i class="far fa-credit-card"></i>{% trans 'Tipo de pago' %}</label>
-                <select name="s-payment_type" id="s-payment_type" class="autosearch_change form-select form-control"
-                    data-url="{% url search_url %}" data-target="booking-list" data-related="{{related}}">
+                <select name="s-payment_type" id="s-payment_type" class="autosearch_change form-select form-control tpv-orders-searchable-select"
+                    data-placeholder="{% trans 'Todos los tipos de pago' %}" data-url="{% url search_url %}" data-target="booking-list" data-related="{{related}}">
                     <option value="">{% trans 'Todos los tipos de pago' %}</option>
                     {% for item in payment_type_list %}
                         <option value="{{ item.id }}">{% padword_translate item.name %}</option>
@@ -305,6 +348,7 @@
         </div>
     </div>
 
+    <script src="{% static 'admin/js/vendor/select2/select2.full.min.js' %}"></script>
     <script>
         $(".btn-status").click(function(){
             $('#s-status').val($(this).data("value"));
@@ -325,11 +369,12 @@
             $(this).find('i').toggleClass('fa-chevron-up', !collapsed).toggleClass('fa-chevron-down', collapsed);
             $(this).find('.tpv-orders-toggle-label').text(collapsed ? '{% trans "Mostrar filtros" %}' : '{% trans "Ocultar filtros" %}');
         });
-        $('#s-table-search').on('change', function(){
-            const selectedTable = $('#s-table-options option').filter(function(){
-                return this.value === $('#s-table-search').val();
-            }).first();
-            $('#s-table').val(selectedTable.data('table-uuid') || '').trigger('change');
+        $('.tpv-orders-searchable-select').not('.select2-hidden-accessible').each(function(){
+            $(this).select2({
+                allowClear: true,
+                placeholder: $(this).data('placeholder'),
+                width: '100%'
+            });
         });
         $(document).off('click.ordersExportCsv', '#orders-export-csv').on('click.ordersExportCsv', '#orders-export-csv', function(){
             const filters = {

@@ -37,6 +37,7 @@ urlpatterns = [
     path('vehicle-access/', include('vehicle_access.urls')),
     path('pos/', include('pos.urls')),
     path('rest-api/', include('rest_api.urls'), name="rest_api"),
+    path('lock-operations/', include('lock_operations.urls')),
 #    path('chat/', include('chat.urls')),
 
     path('accounts/login/<slug:chk>/', auth_views.LoginView.as_view(template_name='login.html'), name='auth_login'),

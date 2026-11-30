@@ -116,6 +116,26 @@ class GuestAccessLinkTests(TestCase):
             'https://paddev.shidix.es/proyecto-corto/{}/'.format(first.code),
         )
 
+    @override_settings(GUEST_LOCKS_URL='https://locks.example.test')
+    def test_access_links_use_the_dedicated_guest_locks_url(self):
+        link = GuestAccessLink.objects.create(
+            guest=self.guest,
+            target=GuestAccessLink.Target.LEGACY,
+            code='DedicatedUrl',
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+
+        self.assertEqual(
+            link.absolute_url,
+            'https://locks.example.test/proyecto-corto/{}/'.format(link.code),
+        )
+        self.assertEqual(
+            self.guest.legacy_pwa_link,
+            'https://locks.example.test{}'.format(reverse(
+                'guest-access-auto', kwargs={'guest_uuid': self.guest.UUID},
+            )),
+        )
+
     def test_resolves_legacy_link_to_the_existing_legacy_route(self):
         link = GuestAccessLink.objects.create(
             guest=self.guest,

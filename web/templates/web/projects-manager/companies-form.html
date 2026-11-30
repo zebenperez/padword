@@ -36,11 +36,11 @@
     <button type="button" class="btn btn-primary m-2" data-bs-dismiss="modal">{% trans "Cancelar" %}</button>
     {% if obj %}
         <button type="button" class="btn btn-primary ark m-2" data-bs-dismiss="modal" 
-            data-url="{%url "projects-manager-companies-search"%}" data-target="company-list" data-company_id="{{company_id}}">
+            data-url="{% project_workspace_url 'companies-search' %}" data-target="company-list" data-company_id="{{company_id}}">
             {% trans "Save" %}</button>
     {% else %}
         <button type="button" class="btn btn-primary ark_new_obj m-2" data-bs-dismiss="modal" 
-            data-url="{% url "projects-manager-companies-search" %}" data-target="company-list" 
+            data-url="{% project_workspace_url 'companies-search' %}" data-target="company-list" 
             data-url-save="{% url "autosave_fields" %}" data-args-save="uuid,manager,active,name" data-model-name="web.company">
             {% trans "Guardar" %}</button>
     {% endif %}

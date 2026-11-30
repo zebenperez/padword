@@ -3,6 +3,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -15,6 +16,7 @@ from web.models_lock import Lock
 from .models import ProjectPWA
 
 
+APP_LAYOUTS = ('classic', 'cards')
 DEFAULT_CONFIG = {
     'header_bg': '#111827',
     'header_border': '#1e40af',
@@ -67,6 +69,7 @@ def _get_project_for_pwa_management(request, project_uuid):
     is_admin = (
         request.user.is_superuser
         or request.user.groups.filter(name='admins').exists()
+        or request.user.groups.filter(name='project_integrations').exists()
         or is_project_manager_admin(request.user)
     )
     if not is_admin and project.manager_id != request.user.id:
@@ -77,6 +80,8 @@ def _get_project_for_pwa_management(request, project_uuid):
 def _get_config(pwa):
     saved_config = pwa.config or {}
     config = {**DEFAULT_CONFIG, **saved_config}
+    if config.get('app_layout') not in APP_LAYOUTS:
+        config['app_layout'] = 'classic'
     # Keep drafts saved before ``footer_color`` was introduced working.
     if 'footer_color' not in saved_config and 'footer_text' in saved_config:
         config['footer_color'] = saved_config['footer_text']
@@ -93,6 +98,7 @@ def _get_content(pwa):
             'Lo sentimos, no dispone de permisos para acceder en este momento. '
             'Consulte los datos del check-in o contacte con el alojamiento.'
         ),
+        'room_access_hint': 'Toca para abrir',
         **(pwa.content or {}),
     }
     # An empty footer is intentional: do not reserve space for it in the app.
@@ -100,7 +106,7 @@ def _get_content(pwa):
     return content
 
 
-def _save_wizard_data(request, pwa):
+def _save_wizard_data(request, pwa, step):
     config = _get_config(pwa)
     for key in DEFAULT_CONFIG:
         value = request.POST.get(key)
@@ -115,7 +121,6 @@ def _save_wizard_data(request, pwa):
 
     if 'name' in request.POST:
         pwa.name = request.POST.get('name', pwa.name).strip() or pwa.name
-    pwa.config = config
     content = pwa.content.copy() if pwa.content else {}
     # The main body text is always the guest's room, so it is no longer
     # configurable. Remove any value saved by older versions of the wizard.
@@ -126,6 +131,13 @@ def _save_wizard_data(request, pwa):
     ):
         if key in request.POST:
             content[key] = request.POST[key].strip() if key == 'footer_text' else request.POST[key]
+    if step == 'app':
+        layout = request.POST.get('app_layout')
+        if layout in APP_LAYOUTS:
+            config['app_layout'] = layout
+        if layout == 'cards' and 'room_access_hint' in request.POST:
+            content['room_access_hint'] = request.POST['room_access_hint'].strip()[:120]
+    pwa.config = config
     pwa.content = content
     if request.FILES.get('logo'):
         pwa.logo = request.FILES['logo']
@@ -222,20 +234,25 @@ def _published_pwa(pwa_uuid):
     return get_object_or_404(ProjectPWA, uuid=pwa_uuid, status=ProjectPWA.Status.PUBLISHED)
 
 
-def _guest_pwa_data(guest):
+def _guest_pwa_data(guest, *, room_only=False):
     try:
         room = guest.room_obj
-        room_name = room.alias if room and room.alias else guest.room
-        locks = [
-            {'id': lock.id, 'name': lock.alias or lock.room}
-            for lock in guest.get_locks()
-        ]
-        return {'room_name': room_name, 'locks': locks}
+        room_name = getattr(room, 'alias', None) or guest.room
+        if not room_only:
+            locks = guest.get_locks()
+        elif guest.room and guest.room != '*':
+            locks = Lock.objects.filter(project_uuid=guest.project_id, room=guest.room).order_by('pk')
+        else:
+            locks = ()
+        return {
+            'room_name': room_name,
+            'locks': [{'id': lock.id, 'name': lock.alias or lock.room} for lock in locks],
+        }
     except Exception:
         return {'room_name': guest.room, 'locks': []}
 
 
-@group_required('admins', 'project_manager')
+@group_required('admins', 'project_manager', 'project_integrations')
 def list(request, project_uuid):
     project = _get_project_for_pwa_management(request, project_uuid)
     return render(request, 'project_pwa/list.html', {
@@ -244,14 +261,14 @@ def list(request, project_uuid):
     })
 
 
-@group_required('admins', 'project_manager')
+@group_required('admins', 'project_manager', 'project_integrations')
 def create(request, project_uuid):
     project = _get_project_for_pwa_management(request, project_uuid)
     pwa = ProjectPWA.objects.create(project_uuid=project.uuid, name=project.name, config=DEFAULT_CONFIG)
     return redirect('project-pwa-edit', project_uuid=project.uuid, pwa_uuid=pwa.uuid)
 
 
-@group_required('admins', 'project_manager')
+@group_required('admins', 'project_manager', 'project_integrations')
 def edit(request, project_uuid, pwa_uuid):
     _get_project_for_pwa_management(request, project_uuid)
     pwa = _get_pwa(project_uuid, pwa_uuid)
@@ -259,26 +276,32 @@ def edit(request, project_uuid, pwa_uuid):
     if step not in ('login', 'app', 'blocked'):
         step = 'login'
     if request.method == 'POST':
-        _save_wizard_data(request, pwa)
+        _save_wizard_data(request, pwa, step)
         messages.success(request, 'PWA saved.')
         return redirect('{}?step={}'.format(
             reverse('project-pwa-edit', kwargs={'project_uuid': project_uuid, 'pwa_uuid': pwa.uuid}),
             step,
         ))
-    return render(request, 'project_pwa/wizard.html', {
+    context = {
         'pwa': pwa,
         'config': _get_config(pwa),
         'content': _get_content(pwa),
         'step': step,
-    })
+    }
+    if step == 'app':
+        context['preview_guest_data'] = {
+            'locks': [{'name': 'Puerta de la habitación'}, {'name': 'Puerta del baño'}],
+        }
+    return render(request, 'project_pwa/wizard.html', context)
 
 
 @require_POST
-@group_required('admins', 'project_manager')
+@group_required('admins', 'project_manager', 'project_integrations')
 def publish(request, project_uuid, pwa_uuid):
     _get_project_for_pwa_management(request, project_uuid)
     pwa = _get_pwa(project_uuid, pwa_uuid)
-    _save_wizard_data(request, pwa)
+    step = request.POST.get('step', 'login')
+    _save_wizard_data(request, pwa, step)
     # A project has one public PWA at a time.  Keep draft configurations
     # intact, but take all other public ones offline as part of this publish.
     with transaction.atomic():
@@ -293,7 +316,6 @@ def publish(request, project_uuid, pwa_uuid):
         pwa.published_at = timezone.now()
         pwa.save(update_fields=['status', 'published_at', 'updated_at'])
     messages.success(request, 'PWA published.')
-    step = request.POST.get('step', 'login')
     return redirect('{}?step={}'.format(
         reverse('project-pwa-edit', kwargs={'project_uuid': project_uuid, 'pwa_uuid': pwa.uuid}),
         step if step in ('login', 'app', 'blocked') else 'login',
@@ -301,7 +323,7 @@ def publish(request, project_uuid, pwa_uuid):
 
 
 @require_POST
-@group_required('admins', 'project_manager')
+@group_required('admins', 'project_manager', 'project_integrations')
 def unpublish(request, project_uuid, pwa_uuid):
     _get_project_for_pwa_management(request, project_uuid)
     pwa = _get_pwa(project_uuid, pwa_uuid)
@@ -312,7 +334,7 @@ def unpublish(request, project_uuid, pwa_uuid):
     return redirect('project-pwa-edit', project_uuid=project_uuid, pwa_uuid=pwa.uuid)
 
 
-@group_required('admins', 'project_manager')
+@group_required('admins', 'project_manager', 'project_integrations')
 def delete(request, project_uuid, pwa_uuid):
     _get_project_for_pwa_management(request, project_uuid)
     pwa = _get_pwa(project_uuid, pwa_uuid)
@@ -344,14 +366,18 @@ def delete(request, project_uuid, pwa_uuid):
 def public(request, pwa_uuid):
     pwa = _published_pwa(pwa_uuid)
     guest = _current_guest(request, pwa)
+    config = _get_config(pwa)
+    guest_data = None
+    if guest:
+        guest_data = _guest_pwa_data(guest, room_only=config['app_layout'] == 'cards')
     return render(request, 'project_pwa/public.html', {
         'pwa': pwa,
-        'config': _get_config(pwa),
+        'config': config,
         'guest': guest,
         'languages': _get_languages(pwa),
         'language': _get_language(request, pwa, guest),
         'content': _get_content(pwa),
-        'guest_data': _guest_pwa_data(guest) if guest else None,
+        'guest_data': guest_data,
     })
 
 
@@ -381,11 +407,21 @@ def access(request, pwa_uuid):
 
     _grant_guest_pwa_access(request, pwa, guest, language)
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-        return JsonResponse({
+        with_access_cards = _get_config(pwa)['app_layout'] == 'cards'
+        guest_data = _guest_pwa_data(guest, room_only=with_access_cards)
+        response = {
             'ok': True,
             'app_url': reverse('project-pwa-app', kwargs={'pwa_uuid': pwa.uuid}),
-            'guest_data': _guest_pwa_data(guest),
-        })
+            'guest_data': guest_data,
+        }
+        if with_access_cards:
+            response['access_cards_html'] = render_to_string('project_pwa/access_cards.html', {
+                'pwa': pwa,
+                'guest': guest,
+                'guest_data': guest_data,
+                'content': _get_content(pwa),
+            }, request=request)
+        return JsonResponse(response)
     return redirect('project-pwa-app', pwa_uuid=pwa.uuid)
 
 
@@ -444,13 +480,14 @@ def app(request, pwa_uuid):
     guest = _current_guest(request, pwa)
     if guest is None:
         return redirect('project-pwa-public', pwa_uuid=pwa.uuid)
+    config = _get_config(pwa)
     return render(request, 'project_pwa/app.html', {
         'pwa': pwa,
-        'config': _get_config(pwa),
+        'config': config,
         'content': _get_content(pwa),
         'guest': guest,
         'language': _get_language(request, pwa, guest),
-        'guest_data': _guest_pwa_data(guest),
+        'guest_data': _guest_pwa_data(guest, room_only=config['app_layout'] == 'cards'),
     })
 
 

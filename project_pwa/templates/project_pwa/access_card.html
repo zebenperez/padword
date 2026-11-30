@@ -1,0 +1,8 @@
+<button type="button" class="pwa-access-card{% if not preview %} pwa-lock{% endif %}"
+        {% if preview %}disabled{% else %}data-open-url="{% url 'project-pwa-open-lock' pwa.uuid lock.id %}"{% endif %}>
+    <span>
+        <span class="pwa-access-card-title">{{ lock.name }}</span>
+        <span class="pwa-access-card-hint" data-lock-status aria-live="polite"{% if preview %} data-preview="room_access_hint"{% endif %}>{{ content.room_access_hint }}</span>
+    </span>
+    <span aria-hidden="true">&rarr;</span>
+</button>

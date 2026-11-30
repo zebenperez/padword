@@ -1,36 +1,92 @@
-from django.conf import settings
+import datetime
+import logging
+from calendar import monthrange
+from urllib.parse import urlencode
+
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import HttpResponse
-from django.shortcuts import render, redirect
-from django.utils.translation import ugettext_lazy as _ 
+from django.shortcuts import render
+from django.utils import timezone
 
 from padword.decorators import group_required
-from padword.commons import show_exc, get_or_none, get_param, translate2, get_float
+from padword.commons import get_float, get_int, get_or_none, show_exc
 from web.models import Project
-from contents.models import PointOfSale, PaymentType
+from contents.models import PointOfSale
 
-from .models import Form, FormInstance, FormInstanceInfo, Cash
-from .tpv_lib import get_cash_zeta, get_date_z, update_cash
+from .models import Cash
+from .tpv_lib import get_cash_zeta, update_cash
 
-import csv, datetime, logging, os, re
 logger = logging.getLogger(__name__)
 
 
-'''
-    TPV Orders Daily
-'''
-def search(project_uuid, pos):
-    kwargs = {'project_uuid': project_uuid}
-    if pos != None:
-        kwargs["pos_uuid"] = pos.uuid
-    return Cash.objects.filter(**kwargs).order_by('-date')
- 
+def search(project, pos, month):
+    kwargs = {'project_uuid': project.uuid}
+    if pos is not None:
+        kwargs['pos_uuid'] = pos.uuid
+
+    last_day = month.replace(day=monthrange(month.year, month.month)[1])
+    bounds = (
+        datetime.datetime.combine(month, datetime.time.min),
+        datetime.datetime.combine(last_day, datetime.time.max),
+    )
+    default_zone = timezone.get_default_timezone()
+    # Zeta stores the project's business date as a wall time. Equis dates
+    # are shown in the project's time zone and need the corresponding UTC bounds.
+    zeta_bounds = tuple(timezone.make_aware(bound, default_zone) for bound in bounds)
+    equis_bounds = tuple(
+        bound if timezone.is_aware(bound) else timezone.make_aware(bound, default_zone)
+        for bound in map(project.gmt_date, bounds)
+    )
+    return Cash.objects.filter(
+        Q(zeta=True, date__range=zeta_bounds) | Q(zeta=False, date__range=equis_bounds),
+        **kwargs,
+    ).order_by('-date', '-pk')
+
+
+def cash_list_context(request, project, page=1, rows=10, default_pos=None):
+    pos = default_pos
+    if 's-pos' in request.GET:
+        pos = PointOfSale.objects.filter(
+            project_uuid=project.uuid, pk=get_int(request.GET['s-pos']),
+        ).first()
+
+    current_month = project.local_date(timezone.now()).date().replace(day=1)
+    try:
+        month = datetime.date.fromisoformat(f"{request.GET.get('s-month', '')}-01")
+    except ValueError:
+        month = current_month
+
+    rows = get_int(request.GET.get('rows', rows))
+    if rows not in (10, 25, 50):
+        rows = 10
+
+    paginator = Paginator(search(project, pos, month), rows)
+    page_number = max(1, get_int(request.GET.get('page', page)))
+    selected_month = month.isoformat()[:7]
+    return {
+        'pos': pos,
+        'selected_month': selected_month,
+        'current_month': current_month.isoformat()[:7],
+        'cash_list': paginator.get_page(page_number),
+        'rows': rows,
+        'page_url': 'cash-by-project-page-rows',
+        'pagination_query': '?' + urlencode({'s-month': selected_month, 's-pos': pos.pk if pos else ''}),
+    }
+
+
+def render_cash_list(request, project, default_pos=None):
+    context = cash_list_context(request, project, default_pos=default_pos)
+    return render(request, 'bookings/tpv-cash/index-content.html', context)
+
+
 @group_required("projects")
-def cash_by_project(request):
+def cash_by_project(request, page=1, rows=10):
     try:
         project = get_or_none(Project, request.project_id)
-        point_of_sales = PointOfSale.objects.filter(project_uuid=project.uuid)
-        cash_list = Cash.objects.filter(project_uuid=project.uuid).order_by('-date')
-        return render (request, "bookings/tpv-cash/index.html", {"pos_list": point_of_sales, 'cash_list': cash_list})
+        context = cash_list_context(request, project, page=page, rows=rows)
+        context['pos_list'] = PointOfSale.objects.filter(project_uuid=project.uuid)
+        return render(request, 'bookings/tpv-cash/index.html', context)
     except Exception as e:
         print (show_exc(e))
         logger.error("[bookings-cash_by_project] {}".format(str(e)))
@@ -40,11 +96,7 @@ def cash_by_project(request):
 def cash_search(request):
     try:
         project = get_or_none(Project, request.project_id)
-        pos_id = get_param(request.GET, "s-pos")
-        pos = get_or_none(PointOfSale, pos_id)
-        items = search(project.uuid, pos)
-
-        return render(request, "bookings/tpv-cash/index-content.html", {'pos': pos, 'cash_list': items})
+        return render_cash_list(request, project)
     except Exception as e:
         print (show_exc(e))
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
@@ -53,15 +105,13 @@ def cash_search(request):
 def cash_new(request):
     try:
         project = get_or_none(Project, request.project_id)
-        pos = get_or_none(PointOfSale, request.GET["obj_id"]) 
+        pos = PointOfSale.objects.get(project_uuid=project.uuid, pk=request.GET['obj_id'])
         ini_cash = get_float(request.GET["ini_cash"].replace(",", "."))
 
-        items = search(project.uuid, pos)
-        #cash, created = get_cash(pos, get_date_z(), request.user.username)
-        cash, created = get_cash_zeta(pos, request.user.username)
+        cash, _ = get_cash_zeta(pos, request.user.username)
         cash.ini_cash = ini_cash
         cash.save()
-        return render(request, "bookings/tpv-cash/index-content.html", {'pos': pos, 'cash_list': items})
+        return render_cash_list(request, project, default_pos=pos)
     except Exception as e:
         print(e)
         return render(request, 'error_exception.html', {'msg': str(e)})
@@ -70,13 +120,11 @@ def cash_new(request):
 @group_required("projects")
 def cash_remove(request):
     try:
-        obj = get_or_none(Cash, request.GET["obj_id"]) 
+        project = get_or_none(Project, request.project_id)
+        obj = Cash.objects.get(project_uuid=project.uuid, pk=request.GET['obj_id'])
         pos = obj.pos
-        project_uuid = obj.project_uuid
         obj.delete()
-        items = search(project_uuid, pos)
-
-        return render(request, "bookings/tpv-cash/index-content.html", {'pos': pos, 'cash_list': items})
+        return render_cash_list(request, project, default_pos=pos)
     except Exception as e:
         print(e)
         return render(request, 'error_exception.html', {'msg': str(e)})
@@ -85,14 +133,12 @@ def cash_remove(request):
 def cash_z(request):
     try:
         project = get_or_none(Project, request.project_id)
-        cash = get_or_none(Cash, request.GET["obj_id"]) 
-        items = search(project.uuid, cash.pos)
+        cash = Cash.objects.get(project_uuid=project.uuid, pk=request.GET['obj_id'])
         cash = update_cash(cash, request.user)
         cash.close = True
         cash.close_date = datetime.datetime.now()
         cash.save()
-        #cash = generate_cash(project, pos, request.user, date_str, cash_type, ini_cash)
-        return render(request, "bookings/tpv-cash/index-content.html", {'pos': cash.pos, 'cash_list': items})
+        return render_cash_list(request, project, default_pos=cash.pos)
     except Exception as e:
         print(e)
         return render(request, 'error_exception.html', {'msg': str(e)})

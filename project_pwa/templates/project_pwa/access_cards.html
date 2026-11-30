@@ -1,0 +1,20 @@
+<div class="pwa-access-cards"{% if pwa.app_background %} style="background-image:url('{{ pwa.app_background.url }}')"{% endif %}>
+    <div class="pwa-access-cards-content">
+        {% if guest_data.locks %}
+        <section class="pwa-room-access" aria-label="Accesos de la habitación">
+            {% for lock in guest_data.locks %}
+                {% include 'project_pwa/access_card.html' %}
+            {% endfor %}
+        </section>
+        {% else %}
+            <p>No hay cerraduras disponibles para esta habitación.</p>
+        {% endif %}
+
+        <div class="pwa-access-summary">
+            <div>{{ pwa.name }}{% if preview %} · Salida 27/09 12:00{% elif guest.check_out %} · Salida {{ guest.check_out|date:'d/m H:i' }}{% endif %}</div>
+            {% if content.footer_text or preview %}
+            <div{% if preview %} data-preview="footer_text"{% endif %}{% if not content.footer_text %} hidden{% endif %}>{{ content.footer_text }}</div>
+            {% endif %}
+        </div>
+    </div>
+</div>

@@ -12,8 +12,8 @@
         <div class="col-10">
             <input type="hidden" id="s_project_uuid" name="s_project_uuid" value="{{project.uuid}}"/>
             <input type="text" class="autosearch form-control form-control-dark w-100 input-blue" name="room_search_name" 
-                id="room_search_name" placeholder="{% trans 'Room Name' %}" data-url="{% url "projects-manager-rooms-search" %}" 
-                data-target="room-list" data-related="room_search_name,s_project_uuid" value="{{request.session.room_search_name}}"/>
+                id="room_search_name" placeholder="{% trans 'Room Name' %}" data-url="{% project_workspace_url 'rooms-search' %}"
+                data-target="room-list" data-related="room_search_name,s_project_uuid" value="{{room_search_name}}"/>
         </div>
     </div>
 
@@ -25,10 +25,10 @@
             <a class="btn btn-xs ark" data-url="{% url "room-import-csv" %}" data-target-modal="common-modal"
                 data-obj_id="{{project.uuid}}"><i class="fas fa-download"></i> {%trans "Import rooms"%}</a>
             {%endcomment%}
-            <a class="btn btn-xs ark" data-url="{% url "projects-manager-rooms-multiple" %}" data-project="{{project.uuid}}" 
+            <a class="btn btn-xs ark" data-url="{% project_workspace_url 'rooms-multiple' %}" data-project="{{project.uuid}}"
                 data-target-modal="common-modal" title="{% trans 'Add multiple rooms' %}">
                 <i class="fas fa-bed"></i> {% trans 'Add multiple rooms' %}</a>  
-            <a class="btn btn-xs ark" data-url="{%url "projects-manager-rooms-form"%}" data-project="{{project.id}}" 
+            <a class="btn btn-xs ark" data-url="{% project_workspace_url 'rooms-form' %}" data-project="{{project.id}}"
                 data-target-modal="common-modal" title="{% trans 'Add room' %}"><i class="fas fa-bed"></i> {% trans 'Add room' %}</a>  
         </div>
     </div>

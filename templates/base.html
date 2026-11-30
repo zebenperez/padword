@@ -183,6 +183,23 @@
 
 		</div>
 
+		{% if request.user|in_group:'admins' %}
+		{% get_current_language as LANGUAGE_CODE %}
+		<form class="language-selector" action="{% url 'set_language' %}" method="post">
+		    {% csrf_token %}
+		    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+		    <label class="visually-hidden" for="admin-language-selector">{% trans "Idioma" %}</label>
+		    <select id="admin-language-selector" name="language" aria-label="{% trans 'Idioma' %}" onchange="this.form.submit()">
+		        <option value="es" {% if LANGUAGE_CODE == "es" %}selected{% endif %}>ES</option>
+		        <option value="ca" {% if LANGUAGE_CODE == "ca" %}selected{% endif %}>CA</option>
+		        <option value="en" {% if LANGUAGE_CODE == "en" %}selected{% endif %}>EN</option>
+		        <option value="de" {% if LANGUAGE_CODE == "de" %}selected{% endif %}>DE</option>
+		        <option value="fr" {% if LANGUAGE_CODE == "fr" %}selected{% endif %}>FR</option>
+		    </select>
+		    <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">{% trans "Cambiar" %}</button></noscript>
+		</form>
+		{% endif %}
+
 
 		<!-- =================================================
 		     SALIR

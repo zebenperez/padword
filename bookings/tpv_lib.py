@@ -24,7 +24,9 @@ def get_number_x(pos_uuid):
     CASH
 '''
 def cash_exists(pos):
-    return Cash.objects.filter(project_uuid=pos.project.uuid, pos_uuid=pos.uuid, date=get_date_z()).count() > 0
+    project = pos.project
+    date = get_date_z(project.local_date(datetime.datetime.now()))
+    return Cash.objects.filter(project_uuid=project.uuid, pos_uuid=pos.uuid, date=date).exists()
 
 def get_cash_zeta(pos, username=""):
     local_date = pos.project.local_date(datetime.datetime.now())

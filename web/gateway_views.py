@@ -15,7 +15,7 @@ import time, datetime, pytz
 '''
     Gateway
 '''
-@group_required("admins", "project_manager")
+@group_required("admins", "project_manager", "project_integrations")
 def gateways_by_project(request, project_id):
     try:
         project = get_or_none(Project, project_id)

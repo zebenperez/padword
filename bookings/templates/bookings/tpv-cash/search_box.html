@@ -1,9 +1,9 @@
 {% load i18n padword_tags %}
 
 
-{% with related="s-ini_date,s-end_date,s-name,s-pos" search_url="cash-search" %}
+{% with related="s-pos,s-month,select-rows" search_url="cash-search" %}
 
-    <input type="hidden" name="s-pos" id="s-pos" value="{{pos}}" data-target="file-list" data-related="{{related}}" 
+    <input type="hidden" name="s-pos" id="s-pos" value="{{ pos.pk|default:'' }}" data-target="file-list" data-related="{{related}}"
         data-url="{% url search_url %}" class="autosearch_change"/>
 
     {%comment%}
@@ -28,24 +28,36 @@
     </div>
     {%endcomment%}
     <div class="row mt-1">
-        <div class="col-12 d-flex justify-content-center">
+        <div class="col-12 d-flex flex-wrap gap-2 align-items-center justify-content-center">
+            <div class="d-flex gap-2 align-items-center">
+                <label for="s-month" class="small">{% trans "Mes" %}</label>
+                <input type="month" id="s-month" name="s-month" value="{{ selected_month }}"
+                    placeholder="AAAA-MM" class="form-control form-control-sm autosearch_change"
+                    data-current-month="{{ current_month }}" data-target="file-list"
+                    data-related="{{ related }}" data-url="{% url search_url %}">
+            </div>
             <a style="border:1px solid #ccc;" id="btn-pos-0" 
                 class="btn btn-pos btn-{% if pos == '' or not pos %}primary{%else%}light{%endif%} pointer me-1" 
                 data-value=""> <small>{% trans 'All' %}</small></a>
             {% for item in pos_list %}
                 <a style="border:1px solid #ccc; color: #000;font-size: .875em;" id="btn-pos-{{item.pk}}" data-value="{{item.id}}"
-                    class="btn text-nowrap btn-pos btn-{% if pos == item.pk %}primary{%else%}light{%endif%} pointer me-1">
+                    class="btn text-nowrap btn-pos btn-{% if pos.pk == item.pk %}primary{%else%}light{%endif%} pointer me-1">
                     <small>{% padword_translate item.name %}</small></a>
             {% endfor %}
         </div>
     </div>
 
     <script>
+        $('#s-month').on('change', function(){
+            if (!this.value) {
+                this.value = $(this).data('current-month');
+            }
+        });
         $(".btn-pos").click(function(){
             $('#s-pos').val($(this).data("value"));
             $('#s-pos').trigger('change');
-            $('.btn-pos').removeClass('btn-primay').addClass('btn-light');
-            $(this).addClass('btn-primay');
+            $('.btn-pos').removeClass('btn-primary').addClass('btn-light');
+            $(this).removeClass('btn-light').addClass('btn-primary');
         });
     </script>
 {% endwith %}

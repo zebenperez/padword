@@ -1067,7 +1067,7 @@ def guest_cars(request):
         guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
         return render(request, "guest/guest-cars.html", {
             "obj": guest,
-            "plate_types": PlateType.objects.all(),
+            "plate_types": PlateType.objects.available_for_project(guest.project_id),
         })
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})
@@ -1080,7 +1080,7 @@ def guest_car_add(request):
         return render(request, "guest/guest-cars-form.html", {
             "obj": guest,
             "car": car,
-            "plate_types": PlateType.objects.all(),
+            "plate_types": PlateType.objects.available_for_project(guest.project_id),
         })
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})

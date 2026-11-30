@@ -1,0 +1,47 @@
+{% load i18n %}
+
+<div class="m-2 d-flex flex-column align-items-end gap-1">
+    {% if link.status == 'ready' %}
+        <span class="badge bg-success">
+            <i class="fas fa-check" aria-hidden="true"></i> {% trans 'Vinculado a Integrations' %}
+        </span>
+    {% elif link.status == 'error' or link.status == 'configuration_error' %}
+        <span class="badge bg-warning text-dark">
+            <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+            {% if link.last_synced_at %}
+                {% trans 'Falló el último intento' %}
+            {% else %}
+                {% trans 'Error de vinculación' %}
+            {% endif %}
+        </span>
+    {% elif link.status == 'pending' %}
+        <span class="badge bg-secondary">{% trans 'Vinculación pendiente' %}</span>
+    {% elif link.status == 'unavailable' %}
+        <span class="badge bg-secondary">{% trans 'Estado de Integrations no disponible' %}</span>
+    {% endif %}
+
+    {% if link.last_synced_at %}
+        <small class="text-secondary">
+            {% trans 'Último envío correcto' %}
+            <time datetime="{{ link.last_synced_at|date:'c' }}">{{ link.last_synced_at|date:'SHORT_DATETIME_FORMAT' }}</time>
+        </small>
+    {% endif %}
+
+    {% if link.status != 'ready' and link.status != 'unavailable' %}
+        <form method="post" action="{% url 'project-provision-integrations' project.pk %}">
+            {% csrf_token %}
+            {% if return_route %}
+                <input type="hidden" name="return_route" value="{{ return_route }}">
+            {% endif %}
+            {% trans 'Create or update this project in Padword Integrations?' as confirmation %}
+            <button type="submit" class="btn btn-outline-primary"
+                {% if confirm_provision %}onclick="return confirm('{{ confirmation|escapejs }}')"{% endif %}>
+                {% if link.status %}
+                    <i class="fas fa-sync" aria-hidden="true"></i> {% trans 'Reintentar' %}
+                {% else %}
+                    <i class="fas fa-plug" aria-hidden="true"></i> {% trans 'Create in Integrations' %}
+                {% endif %}
+            </button>
+        </form>
+    {% endif %}
+</div>

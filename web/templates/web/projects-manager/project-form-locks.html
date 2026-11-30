@@ -3,11 +3,11 @@
 
 <div class="row justify-center">
     <div class="col-2 offset-4 text-center">
-        <a class="btn btn-primary pointer ark" data-url="{% if is_project_manager_admin_workspace %}{% url "projects-manager-admin-user-token" %}{% else %}{% url "projects-manager-user-token" %}{% endif %}" data-target="span-token"
+        <a class="btn btn-primary pointer ark" data-url="{% if is_integrations_workspace %}{% url "projects-integrations-user-token" %}{% elif is_project_manager_admin_workspace %}{% url "projects-manager-admin-user-token" %}{% else %}{% url "projects-manager-user-token" %}{% endif %}" data-target="span-token"
             data-obj_id="{{user_lock.id}}"> {% trans "Get token" %}</a>
     </div>
     <div class="col-2 text-center">
-        <a class="btn btn-primary pointer ark" data-url="{% if is_project_manager_admin_workspace %}{% url "projects-manager-admin-user-refresh-token" %}{% else %}{% url "projects-manager-user-refresh-token" %}{% endif %}" data-target="span-token"
+        <a class="btn btn-primary pointer ark" data-url="{% if is_integrations_workspace %}{% url "projects-integrations-user-refresh-token" %}{% elif is_project_manager_admin_workspace %}{% url "projects-manager-admin-user-refresh-token" %}{% else %}{% url "projects-manager-user-refresh-token" %}{% endif %}" data-target="span-token"
             data-obj_id="{{obj.id}}"> {% trans "Refresh token" %}</a>
     </div>
     <div class="col-3 offset-1">
@@ -57,7 +57,7 @@
     <div class="col-12 d-flex justify-content-end">
         {% for lang in obj.get_languages %}
             <a class="btn btn-{% is_current_lang lang 'primary' 'secondary'%} ms-2 me-2 pointer" 
-                href="{% url "projects-manager-details" obj.id %}?lang={{lang}}"> {{lang}}</a>
+                href="{% if is_integrations_workspace %}{% url "projects-integrations-details" obj.id %}{% else %}{% url "projects-manager-details" obj.id %}{% endif %}?lang={{lang}}"> {{lang}}</a>
         {%endfor%}
     </div>
 

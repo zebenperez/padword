@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 from django.urls import include, path
 from . import views, auto_views, room_views, card_views, lock_views, lock_user_views, lock_group_views 
-from . import gateway_views, ekey_views, box_views, lock_cron_views, project_admin_views, project_lock_views, project_manager_views
+from . import gateway_views, ekey_views, box_views, lock_cron_views, project_admin_views, project_lock_views, project_manager_views, project_integrations_views, project_integrations_lock_views
 from . import project_subadmin_views, project_satadmin_views, project_manager_admin_views
 
 urlpatterns = [ 
@@ -41,6 +41,7 @@ urlpatterns = [
     path('projects/regime-toggle/', views.project_regime_toggle, name='project-regime-toggle'),
     path('projects/regime-add/', views.project_regime_add, name='project-regime-add'),
     path('projects/regime-remove/', views.project_regime_remove, name='project-regime-remove'),
+    path('projects/plate-types/manage/', views.project_plate_type_manage, name='project-plate-type-manage'),
     path('projects/pos-add/', views.project_pos_add, name='project-pos-add'),
     path('projects/pos-remove/', views.project_pos_remove, name='project-pos-remove'),
     path('projects/pos-cat-toggle/', views.project_pos_cat_toggle, name='project-pos-cat-toggle'),
@@ -75,6 +76,12 @@ urlpatterns = [
     path('projects/set-winhotel-schedule/', views.project_set_winhotel_schedule, name='project-set-winhotel-schedule'),
     path('projects/set-lock-schedule/', views.project_set_lock_schedule, name='project-set-lock-schedule'),
     path('projects/set-mews-schedule/', views.project_set_mews_schedule, name='project-set-mews-schedule'),
+    path('projects/set-mews-booking-state/<int:obj_id>/', views.project_set_mews_import_setting,
+         {'field': 'booking_state'}, name='project-set-mews-booking-state'),
+    path('projects/set-mews-room-state/<int:obj_id>/', views.project_set_mews_import_setting,
+         {'field': 'room_state'}, name='project-set-mews-room-state'),
+    path('projects/set-mews-import-window/<int:obj_id>/', views.project_set_mews_import_window,
+         name='project-set-mews-import-window'),
     path('projects/set-cloudbeds-schedule/', views.project_set_cloudbeds_schedule, name='project-set-cloudbeds-schedule'),
     path('projects/set-cloudbeds-webhooks/', views.project_set_cloudbeds_webhooks, name='project-set-cloudbeds-webhooks'),
     path('projects/get-cloudbeds-webhooks/', views.project_get_cloudbeds_webhooks, name='project-get-cloudbeds-webhooks'),
@@ -148,6 +155,48 @@ urlpatterns = [
     path('projects-manager/rooms/multiple/', project_manager_views.rooms_multiple, name='projects-manager-rooms-multiple'),
     path('projects-manager/rooms/multiple-save/', project_manager_views.rooms_multiple_save, name='projects-manager-rooms-multiple-save'),
 
+    #--------------------- Project Integrations --------------------
+    path('projects-integrations/', project_integrations_views.projects, name='projects-integrations'),
+    path('projects-integrations/page-rows/<int:page>/', project_integrations_views.projects_page_rows, name='projects-integrations-page-rows'),
+    path('projects-integrations/page-rows/<int:page>/<int:rows>', project_integrations_views.projects_page_rows, name='projects-integrations-page-rows'),
+    path('projects-integrations/search/', project_integrations_views.projects_search, name='projects-integrations-search'),
+    path('projects-integrations/details/<int:obj_id>/', project_integrations_views.projects_details, name='projects-integrations-details'),
+    path('projects-integrations/details/<int:obj_id>/save/', project_integrations_views.project_save, name='projects-integrations-save'),
+    path('projects-integrations/details/<int:project_id>/users/', project_integrations_views.project_users, name='projects-integrations-project-users'),
+    path('projects-integrations/details/<int:project_id>/users/create/', project_integrations_views.project_user_create, name='projects-integrations-project-user-create'),
+    path('projects-integrations/form/', project_integrations_views.projects_form, name='projects-integrations-form'),
+    path('projects-integrations/user-token/', project_integrations_views.project_user_token, name='projects-integrations-user-token'),
+    path('projects-integrations/user-refresh-token/', project_integrations_views.project_user_refresh_token, name='projects-integrations-user-refresh-token'),
+    path('projects-integrations/categories/project-<slug:project_id>/', project_integrations_views.categories_by_project, name='projects-integrations-categories-by-project'),
+    path('projects-integrations/companies/', project_integrations_views.companies, name='projects-integrations-companies'),
+    path('projects-integrations/companies/search/', project_integrations_views.companies_search, name='projects-integrations-companies-search'),
+    path('projects-integrations/companies/form/', project_integrations_views.companies_form, name='projects-integrations-companies-form'),
+    path('projects-integrations/rooms/project-<slug:project_uuid>/', project_integrations_views.rooms, name='projects-integrations-rooms'),
+    path('projects-integrations/rooms/search/', project_integrations_views.rooms_search, name='projects-integrations-rooms-search'),
+    path('projects-integrations/rooms/form/', project_integrations_views.rooms_form, name='projects-integrations-rooms-form'),
+    path('projects-integrations/rooms/update/', project_integrations_views.rooms_update, name='projects-integrations-rooms-update'),
+    path('projects-integrations/rooms/remove/', project_integrations_views.rooms_remove, name='projects-integrations-rooms-remove'),
+    path('projects-integrations/rooms/multiple/', project_integrations_views.rooms_multiple, name='projects-integrations-rooms-multiple'),
+    path('projects-integrations/rooms/multiple-save/', project_integrations_views.rooms_multiple_save, name='projects-integrations-rooms-multiple-save'),
+    path('projects-integrations/locks-by-project/<int:project_id>/', project_integrations_lock_views.locks_by_project, name='projects-integrations-locks-by-project'),
+    path('projects-integrations/locks/row/', project_integrations_lock_views.lock_row, name='projects-integrations-lock-row'),
+    path('projects-integrations/locks/search/', project_integrations_lock_views.lock_search, name='projects-integrations-lock-search'),
+    path('projects-integrations/locks/form/', project_integrations_lock_views.lock_form, name='projects-integrations-lock-form'),
+    path('projects-integrations/locks/remove/', project_integrations_lock_views.lock_remove, name='projects-integrations-lock-remove'),
+    path('projects-integrations/locks/get-all-passcodes/', project_integrations_lock_views.lock_get_all_passcodes, name='projects-integrations-lock-get-all-passcodes'),
+    path('projects-integrations/locks/remove/code/', project_integrations_lock_views.lock_remove_code, name='projects-integrations-lock-remove-code'),
+    path('projects-integrations/locks/remove-all-passcodes/', project_integrations_lock_views.lock_remove_all_passcodes, name='projects-integrations-lock-remove-all-passcodes'),
+    path('projects-integrations/locks/get-all-cards/', project_integrations_lock_views.lock_get_all_cards, name='projects-integrations-lock-get-all-cards'),
+    path('projects-integrations/locks/remove/card/', project_integrations_lock_views.lock_remove_card, name='projects-integrations-lock-remove-card'),
+    path('projects-integrations/locks/remove-all-cards/', project_integrations_lock_views.lock_remove_all_cards, name='projects-integrations-lock-remove-all-cards'),
+    path('projects-integrations/locks/get-all-records/', project_integrations_lock_views.lock_get_all_records, name='projects-integrations-lock-get-all-records'),
+    path('projects-integrations/locks/set-action/', project_integrations_lock_views.lock_set_action, name='projects-integrations-lock-set-action'),
+    path('projects-integrations/locks/update-params/', project_integrations_lock_views.lock_update_params, name='projects-integrations-lock-update-params'),
+    path('projects-integrations/locks/set-group/', project_integrations_lock_views.lock_set_group, name='projects-integrations-lock-set-group'),
+    path('projects-integrations/locks/export-csv/<int:lock_id>/', project_integrations_lock_views.lock_export_csv, name='projects-integrations-lock-export-csv'),
+    path('projects-integrations/locks/export-pdf/<int:lock_id>/', project_integrations_lock_views.lock_export_pdf, name='projects-integrations-lock-export-pdf'),
+    path('projects-integrations/locks/open/', project_integrations_lock_views.locks_open, name='projects-integrations-locks-open'),
+
     #--------------------- Projects Manager Admin--------------------
     path('projects-manager-admin/', project_manager_admin_views.projects, name='projects-manager-admin'),
     path('projects-manager-admin/page-rows/<int:page>/', project_manager_admin_views.projects_page_rows, name='projects-manager-admin-page-rows'),
@@ -160,6 +209,13 @@ urlpatterns = [
     path('projects-manager-admin/form/', project_manager_admin_views.projects_form, name='projects-manager-admin-form'),
     path('projects-manager-admin/user-token/', project_manager_admin_views.project_user_token, name='projects-manager-admin-user-token'),
     path('projects-manager-admin/user-refresh-token/', project_manager_admin_views.project_user_refresh_token, name='projects-manager-admin-user-refresh-token'),
+    path('projects-manager-admin/rooms/project-<slug:project_uuid>/', project_manager_admin_views.rooms, name='projects-manager-admin-rooms'),
+    path('projects-manager-admin/rooms/search/', project_manager_admin_views.rooms_search, name='projects-manager-admin-rooms-search'),
+    path('projects-manager-admin/rooms/form/', project_manager_admin_views.rooms_form, name='projects-manager-admin-rooms-form'),
+    path('projects-manager-admin/rooms/update/', project_manager_admin_views.rooms_update, name='projects-manager-admin-rooms-update'),
+    path('projects-manager-admin/rooms/remove/', project_manager_admin_views.rooms_remove, name='projects-manager-admin-rooms-remove'),
+    path('projects-manager-admin/rooms/multiple/', project_manager_admin_views.rooms_multiple, name='projects-manager-admin-rooms-multiple'),
+    path('projects-manager-admin/rooms/multiple-save/', project_manager_admin_views.rooms_multiple_save, name='projects-manager-admin-rooms-multiple-save'),
 
     #--------------------- Projects Locks--------------------
     path('projects-locks/', project_lock_views.projects, name='projects-locks'),

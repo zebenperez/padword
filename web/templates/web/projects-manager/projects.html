@@ -7,7 +7,7 @@
         <div><i class="fas fa-search"></i></div>
         <div>
             <input type="text" class="autosearch form-control form-control-dark w-100" name="s-name" id="s-name" 
-               placeholder="{% trans 'Name or company' %}" data-url="{% url "projects-manager-search" %}" 
+               placeholder="{% trans 'Name or company' %}" data-url="{% project_workspace_url 'search' %}" 
                data-target="project-list" data-related="s-name,s-comp" />
         </div>
     </div>
@@ -17,7 +17,7 @@
                 {% if company %}<a href="{%url "companies"%}">{{company.name}}</a> <i class="fas fa-angle-double-right"></i>{%endif%}
                 {% trans 'Projects' %} (<span id="items-counter">{{total_items}}</span>)</h2>
 
-            <a class="btn btn-primary ark" data-url="{% url "projects-manager-form" %}" data-target-modal="common-modal"
+            <a class="btn btn-primary ark" data-url="{% project_workspace_url 'form' %}" data-target-modal="common-modal"
                 data-company_id="{{company.id}}">{% trans "New project"%}</a>  
             {% include "common-modal.html" %}
         </div>

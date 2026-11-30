@@ -273,6 +273,8 @@ urlpatterns = [
 
     #------------- TPV Cash --------------#
     path('tpv-cash/index/', tpv_cash.cash_by_project, name='cash-by-project'),
+    path('tpv-cash/page-rows/<int:page>/', tpv_cash.cash_by_project, name='cash-by-project-page-rows'),
+    path('tpv-cash/page-rows/<int:page>/<int:rows>', tpv_cash.cash_by_project, name='cash-by-project-page-rows'),
     path('tpv-cash/search/', tpv_cash.cash_search, name='cash-search'),
     path('tpv-cash/new/', tpv_cash.cash_new, name='cash-new'),
     path('tpv-cash/remove/', tpv_cash.cash_remove, name='cash-remove'),

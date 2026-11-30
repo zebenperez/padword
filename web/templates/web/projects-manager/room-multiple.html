@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n padword_tags %}
 
 
 <h2 class="common-modal-head">
@@ -10,7 +10,7 @@
 
 <span id="div-notification"></span>
 
-<form method="POST" action="{% url "projects-manager-rooms-multiple-save" %}" id="form-rooms">
+<form method="POST" action="{% project_workspace_url 'rooms-multiple-save' %}" id="form-rooms">
     {%csrf_token%}
     <input type="hidden" name="project_uuid" value="{{project.uuid}}"/>
 

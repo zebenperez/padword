@@ -1,0 +1,17 @@
+{% load i18n %}
+<div class="card mb-4"><div class="card-body">
+    <h5>{% trans 'Create or associate user' %}</h5>
+    <form method="post" action="{% url 'projects-integrations-project-user-create' project.id %}">{% csrf_token %}
+        <div class="row">
+            <div class="col-md-3 mb-3"><label class="label">{% trans 'Username' %}</label><input class="form-control" name="username" required></div>
+            <div class="col-md-3 mb-3"><label class="label">{% trans 'Email' %}</label><input class="form-control" name="email" type="email"></div>
+            <div class="col-md-3 mb-3"><label class="label">{% trans 'Password' %}</label><input class="form-control" name="password" type="text" value="{{ suggested_password }}" autocomplete="new-password"></div>
+            <div class="col-md-3 mb-3"><label class="label">{% trans 'Type' %}</label><select class="form-control" name="account_type"><option value="platform">{% trans 'Platform' %} (projects)</option><option value="api">API</option></select></div>
+        </div>
+        <button class="btn btn-primary" type="submit"><i class="fas fa-user-plus"></i> {% trans 'Create / associate' %}</button>
+    </form>
+</div></div>
+<div class="card"><div class="card-body"><h5>{% trans 'Users associated with this project' %}</h5>
+    <table class="table table-striped"><thead><tr><th>{% trans 'Username' %}</th><th>{% trans 'Email' %}</th><th>{% trans 'Groups' %}</th><th>{% trans 'Status' %}</th></tr></thead>
+    <tbody>{% for membership in memberships %}{% with member=membership.user %}<tr><td>{{ membership.username }}</td><td>{% if member %}{{ member.email }}{% else %}—{% endif %}</td><td>{% if member %}{% for group in member.groups.all %}<span class="badge bg-light text-dark">{{ group.name }}</span> {% endfor %}{% endif %}</td><td>{% if member and member.is_active %}<span class="text-success">{% trans 'Active' %}</span>{% else %}<span class="text-danger">{% trans 'Inactive' %}</span>{% endif %}</td></tr>{% endwith %}{% empty %}<tr><td colspan="4" class="text-muted">{% trans 'There are no associated users.' %}</td></tr>{% endfor %}</tbody></table>
+</div></div>

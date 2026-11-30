@@ -17,9 +17,26 @@ import secrets
 
 from padword.commons import get_or_none, get_param, new_ui_slug, show_exc
 from padword.decorators import group_required
+from . import project_manager_views as manager_views
 from . import views as project_views
 
 logger = logging.getLogger(__name__)
+
+
+_rooms_access = group_required('project_manager_admin')
+rooms = _rooms_access(manager_views.rooms.__wrapped__)
+rooms_search = _rooms_access(manager_views.rooms_search.__wrapped__)
+rooms_form = _rooms_access(manager_views.rooms_form.__wrapped__)
+rooms_update = _rooms_access(manager_views.rooms_update.__wrapped__)
+rooms_remove = _rooms_access(manager_views.rooms_remove.__wrapped__)
+rooms_multiple = _rooms_access(manager_views.rooms_multiple.__wrapped__)
+rooms_multiple_save = _rooms_access(manager_views.rooms_multiple_save.__wrapped__)
+
+
+def _workspace_route(request, suffix):
+    route_name = getattr(getattr(request, 'resolver_match', None), 'url_name', '')
+    prefix = 'projects-integrations' if route_name.startswith('projects-integrations') else 'projects-manager-admin'
+    return '{}-{}'.format(prefix, suffix)
 
 
 def _suggested_password():
@@ -185,7 +202,7 @@ def project_users(request, project_id):
 @group_required('project_manager_admin')
 def project_user_create(request, project_id):
     if request.method != 'POST':
-        return redirect('projects-manager-admin-project-users', project_id=project_id)
+        return redirect(_workspace_route(request, 'project-users'), project_id=project_id)
 
     project = _supervisor_project(project_id)
     if project is None:
@@ -198,19 +215,19 @@ def project_user_create(request, project_id):
     group_name = 'api' if account_type == 'api' else 'projects'
     if not username:
         messages.error(request, _('Username is required.'))
-        return redirect('projects-manager-admin-project-users', project_id=project.id)
+        return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
 
     user = project_views.User.objects.filter(username=username).first()
     if user is None:
         if not password:
             messages.error(request, _('A password is required for a new user.'))
-            return redirect('projects-manager-admin-project-users', project_id=project.id)
+            return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
         candidate = project_views.User(username=username, email=email)
         try:
             validate_password(password, candidate)
         except ValidationError as exc:
             messages.error(request, ' '.join(exc.messages))
-            return redirect('projects-manager-admin-project-users', project_id=project.id)
+            return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
         try:
             user = project_views.User.objects.create_user(
                 username=username, email=email, password=password,
@@ -242,5 +259,5 @@ def project_user_create(request, project_id):
             'Could not associate user %s with project %s', username, project.uuid,
         )
         messages.error(request, _('The user could not be associated with the project.'))
-        return redirect('projects-manager-admin-project-users', project_id=project.id)
-    return redirect('projects-manager-admin-project-users', project_id=project.id)
+        return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
+    return redirect(_workspace_route(request, 'project-users'), project_id=project.id)

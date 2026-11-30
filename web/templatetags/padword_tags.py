@@ -1,19 +1,53 @@
 from django.utils.safestring import mark_safe
 from django import template
+from django.db import DatabaseError
 from django.urls import reverse
 from django.utils import translation 
 from django.utils.translation import ugettext_lazy as _ 
 
 from padword.commons import show_exc, get_items_per_page, user_in_group, get_or_none
-from web.models import Project, ProjectUser, ProjectLockUser
+from web.models import IntegrationProjectLink, Project, ProjectUser, ProjectLockUser
 from web.models_lock import Lock
+from web.project_manager_views import workspace_route_name
 from contents.models import Allergen, Category, CategoryUser, Feature, ItemPromo, PaymentType
 
 from datetime import datetime
+import logging
 import ast
 import string, random, json, os
 
 register = template.Library()
+logger = logging.getLogger(__name__)
+
+
+@register.inclusion_tag('web/components/project-integration-provision.html')
+def project_integration_provision(project, return_route='', confirm_provision=False):
+    try:
+        link = IntegrationProjectLink.objects.filter(project_id=project.pk).values(
+            'status', 'last_synced_at'
+        ).first()
+    except DatabaseError:
+        logger.exception('Could not read Integrations provisioning status for project %s', project.pk)
+        link = {'status': 'unavailable'}
+
+    return {
+        'project': project,
+        'link': link,
+        'return_route': return_route,
+        'confirm_provision': confirm_provision,
+    }
+
+
+@register.simple_tag(takes_context=True)
+def project_workspace_url(context, route, *args):
+    """Resolve a project-workspace route in the current workspace namespace."""
+    return reverse(workspace_route_name(context.get('request'), route), args=args)
+
+
+@register.simple_tag(takes_context=True)
+def project_workspace_route_name(context, route):
+    """Return a route name for components that expect a named URL."""
+    return workspace_route_name(context.get('request'), route)
 
 '''
     Filters
@@ -473,6 +507,8 @@ def get_main_menu(context, user, path="", active=""):
             return {'user': user, 'menu': "project_satadmin", "active": active}
         if user.groups.filter(name="project_manager").exists():
             return {'user': user, 'menu': "project_manager", "active": active}
+        if user.groups.filter(name="project_integrations").exists():
+            return {'user': user, 'menu': "project_integrations", "active": active}
         if user.groups.filter(name="project_manager_admin").exists():
             return {'user': user, 'menu': "project_manager_admin", "active": active}
         if user.groups.filter(name="admins").exists() or user.is_superuser:

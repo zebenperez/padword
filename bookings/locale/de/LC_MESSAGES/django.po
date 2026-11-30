@@ -742,7 +742,7 @@ msgstr "Eine Option auswählen"
 
 #: templates/bookings/general/general.html:10
 msgid "You have selected:"
-msgstr "Sie haben Neuigkeiten\n"
+msgstr "Sie haben ausgewählt:"
 
 #: templates/bookings/general/general.html:15
 msgid "You must fill in all the required fields"

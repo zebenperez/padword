@@ -38,10 +38,10 @@
                         <li class="menu-section">{% trans "Operación" %}</li>
                         <li><a class="dropdown-item" href="{% url 'locks-by-project' item.id %}"><i class="fas fa-key fa-fw me-2"></i>{% trans "Cerraduras" %}</a></li>
                         <li><a class="dropdown-item" href="{% url 'gateways-by-project' item.id %}"><i class="fas fa-signal fa-fw me-2"></i>{% trans "Gateways" %}</a></li>
-                        <li><a class="dropdown-item" href="{% url 'projects-manager-rooms' item.uuid|slugify %}"><i class="fas fa-bed fa-fw me-2"></i>{% trans "Habitaciones" %}</a></li>
+                        <li><a class="dropdown-item" href="{% project_workspace_url 'rooms' item.uuid|slugify %}"><i class="fas fa-bed fa-fw me-2"></i>{% trans "Habitaciones" %}</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li class="menu-section">{% trans "Configuración" %}</li>
-                        <li><a class="dropdown-item" href="{% url 'projects-manager-categories-by-project' item.uuid|slugify %}"><i class="fas fa-project-diagram fa-fw me-2"></i>{% trans "Categorías actuales" %}</a></li>
+                        <li><a class="dropdown-item" href="{% project_workspace_url 'categories-by-project' item.uuid|slugify %}"><i class="fas fa-project-diagram fa-fw me-2"></i>{% trans "Categorías actuales" %}</a></li>
                         <li><a class="dropdown-item" href="{% url 'project-pwa-list' item.uuid %}"><i class="fas fa-wrench fa-fw me-2"></i>{% trans "PWAs" %}</a></li>
                         <li class="menu-section">{% trans "Administración" %}</li>
                         <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#project-uuid-modal-{{ item.id }}"><i class="fas fa-fingerprint fa-fw me-2"></i>{% trans "Ver UUID" %}</a></li>
@@ -54,6 +54,7 @@
     </tbody>
 </table>
 {% for item in items %}{% include 'web/components/project-uuid-modal.html' with item=item %}{% endfor %}
+{% project_workspace_route_name 'page-rows' as page_url %}
 {% include "foot_paginator.html" with items=items page_url=page_url rows=items.paginator.per_page columns=6 %}
 <script>
     $("#main-table").tablesorter();

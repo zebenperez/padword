@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n padword_tags %}
 
 
 <h2 class="common-modal-head">
@@ -71,16 +71,16 @@
     <button type="button" class="btn btn-primary m-2" data-bs-dismiss="modal">{% trans "Cancelar" %}</button>
     {% if obj %}
         <button type="button" class="btn btn-primary ark m-2" data-bs-dismiss="modal" 
-            data-url="{%url "projects-manager-rooms-update"%}" data-target="room-list" data-obj_id="{{obj.id}}">
+            data-url="{% project_workspace_url 'rooms-update' %}" data-target="room-list" data-obj_id="{{obj.id}}">
             {% trans "Save" %}</button>
         {%comment%}
         <button type="button" class="btn btn-primary ark m-2" data-bs-dismiss="modal" 
-            data-url="{%url "projects-manager-rooms-search"%}" data-target="room-list">
+            data-url="{% project_workspace_url 'rooms-search' %}" data-target="room-list">
             {% trans "Save" %}</button>
         {%endcomment%}
     {% else %}
         <button type="button" class="btn btn-primary ark_new_obj m-2" data-bs-dismiss="modal" 
-            data-url="{% url "projects-manager-rooms-search" %}" data-target="room-list" 
+            data-url="{% project_workspace_url 'rooms-search' %}" data-target="room-list" 
             data-url-save="{%url "autosave_fields"%}" data-model-name="web.room"
             data-args-save="uuid,project_uuid,order,alias,number,lock_group_uuid,time_zone_name"> {% trans "Guardar" %}</button>
     {% endif %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load i18n padword_tags %}
+
+{% block second_menu %}{% get_second_menu request.user %}{% endblock second_menu %}
+
+{% block central_content %}
+<div class="content mt-3">
+    <div class="toolbar-content">
+        <h2 class="b-right">{% trans "Tipos de matrícula" %} · {{ project.name }}</h2>
+        <a class="btn btn-outline-secondary" href="{{ vehicle_plate_list_url }}">{% trans "Matrículas" %}</a>
+        {% if can_change_project %}
+            <a class="btn btn-outline-secondary" href="{% url 'vehicle_access:admin-projects' %}">{% trans "Cambiar proyecto" %}</a>
+        {% endif %}
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">{% trans "Crear tipo de matrícula" %}</h5>
+            <form method="post" class="row align-items-end">
+                {% csrf_token %}
+                <div class="col-md-4 mb-2"><label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}{{ form.name.errors }}</div>
+                <div class="col-md-2 mb-2"><label for="{{ form.code.id_for_label }}">{{ form.code.label }}</label>{{ form.code }}{{ form.code.errors }}</div>
+                <div class="col-md-2 mb-2"><label for="{{ form.ini_hour.id_for_label }}">{{ form.ini_hour.label }}</label>{{ form.ini_hour }}{{ form.ini_hour.errors }}</div>
+                <div class="col-md-2 mb-2"><label for="{{ form.end_hour.id_for_label }}">{{ form.end_hour.label }}</label>{{ form.end_hour }}{{ form.end_hour.errors }}</div>
+                <div class="col-md-2 mb-2"><button class="btn btn-primary w-100" type="submit">{% trans "Añadir" %}</button></div>
+                {{ form.non_field_errors }}
+            </form>
+        </div>
+    </div>
+
+    <table class="table table-striped">
+        <thead><tr><th>{% trans "Nombre" %}</th><th>{% trans "Código" %}</th><th>{% trans "Hora de inicio" %}</th><th>{% trans "Hora de fin" %}</th><th></th></tr></thead>
+        <tbody>
+            {% for plate_type in plate_type_list %}
+                <tr>
+                    <td>{{ plate_type.name }}</td><td>{{ plate_type.code|default:"-" }}</td><td>{{ plate_type.ini_hour|default:"-" }}</td><td>{{ plate_type.end_hour|default:"-" }}</td>
+                    <td class="text-right">
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ plate_type_list_url }}?edit={{ plate_type.id }}">{% trans "Editar" %}</a>
+                        <form class="d-inline" method="post" action="{% if admin_mode %}{% url 'vehicle_access:admin-plate-type-remove' project.uuid plate_type.id %}{% else %}{% url 'vehicle_access:plate-type-remove' plate_type.id %}{% endif %}">{% csrf_token %}<button class="btn btn-sm btn-danger" type="submit">{% trans "Eliminar" %}</button></form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">{% trans "No hay tipos de matrícula definidos para este proyecto." %}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if edit_form %}
+<div class="modal fade show" tabindex="-1" role="dialog" style="display:block" aria-modal="true">
+    <div class="modal-dialog" role="document"><div class="modal-content"><form method="post">{% csrf_token %}
+        <input type="hidden" name="form_type" value="edit"><input type="hidden" name="plate_type_id" value="{{ edit_plate_type.id }}">
+        <div class="modal-header"><h5 class="modal-title">{% trans "Editar tipo de matrícula" %}</h5><a class="btn-close" href="{{ plate_type_list_url }}" aria-label="{% trans 'Cerrar' %}"></a></div>
+        <div class="modal-body">
+            <div class="mb-3"><label for="{{ edit_form.name.id_for_label }}">{{ edit_form.name.label }}</label>{{ edit_form.name }}{{ edit_form.name.errors }}</div>
+            <div class="mb-3"><label for="{{ edit_form.code.id_for_label }}">{{ edit_form.code.label }}</label>{{ edit_form.code }}{{ edit_form.code.errors }}</div>
+            <div class="mb-3"><label for="{{ edit_form.ini_hour.id_for_label }}">{{ edit_form.ini_hour.label }}</label>{{ edit_form.ini_hour }}{{ edit_form.ini_hour.errors }}</div>
+            <div class="mb-3"><label for="{{ edit_form.end_hour.id_for_label }}">{{ edit_form.end_hour.label }}</label>{{ edit_form.end_hour }}{{ edit_form.end_hour.errors }}</div>
+            {{ edit_form.non_field_errors }}
+        </div>
+        <div class="modal-footer"><a class="btn btn-outline-secondary" href="{{ plate_type_list_url }}">{% trans "Cancelar" %}</a><button class="btn btn-primary" type="submit">{% trans "Guardar cambios" %}</button></div>
+    </form></div></div>
+</div><div class="modal-backdrop fade show"></div>
+{% endif %}
+{% endblock central_content %}

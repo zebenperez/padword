@@ -7,7 +7,8 @@
 <div class="content mt-3">
     <div class="toolbar-content">
         <h2 class="b-right">{% trans "Matrículas de vehículos" %} · {{ project.name }}</h2>
-        {% if admin_mode %}
+        <a class="btn btn-outline-primary" href="{{ plate_types_url }}">{% trans "Tipos de matrícula" %}</a>
+        {% if can_change_project %}
             <a class="btn btn-outline-secondary" href="{% url 'vehicle_access:admin-projects' %}">{% trans "Cambiar proyecto" %}</a>
         {% endif %}
     </div>
@@ -61,8 +62,8 @@
                     <td>{{ vehicle_plate.plate }}</td>
                     <td>{{ vehicle_plate.plate_type }}</td>
                     <td class="text-right">
-                        {% if admin_mode %}
-                            <a class="btn btn-sm btn-outline-secondary" href="{% url 'vehicle_access:admin-vehicle-plates' project.uuid %}?edit={{ vehicle_plate.id }}">{% trans "Editar" %}</a>
+                        {% if can_edit %}
+                            <a class="btn btn-sm btn-outline-secondary" href="{{ vehicle_plate_list_url }}?edit={{ vehicle_plate.id }}">{% trans "Editar" %}</a>
                         {% endif %}
                         <form class="d-inline" method="post" action="{% if admin_mode %}{% url 'vehicle_access:admin-vehicle-plate-remove' project.uuid vehicle_plate.id %}{% else %}{% url 'vehicle_access:vehicle-plate-remove' vehicle_plate.id %}{% endif %}">
                             {% csrf_token %}
@@ -89,7 +90,7 @@
                     <input type="hidden" name="plate_id" value="{{ edit_vehicle_plate.id }}">
                     <div class="modal-header">
                         <h5 class="modal-title" id="edit-vehicle-plate-title">{% trans "Editar matrícula" %}</h5>
-                        <a class="btn-close" href="{% url 'vehicle_access:admin-vehicle-plates' project.uuid %}" aria-label="{% trans 'Cerrar' %}"></a>
+                        <a class="btn-close" href="{{ vehicle_plate_list_url }}" aria-label="{% trans 'Cerrar' %}"></a>
                     </div>
                     <div class="modal-body">
                         <div class="mb-3">
@@ -104,9 +105,9 @@
                         </div>
                         {{ edit_form.non_field_errors }}
                     </div>
-                    <div class="modal-footer">
-                        <a class="btn btn-outline-secondary" href="{% url 'vehicle_access:admin-vehicle-plates' project.uuid %}">{% trans "Cancelar" %}</a>
-                        <button class="btn btn-primary" type="submit">{% trans "Guardar cambios" %}</button>
+                    <div class="modal-footer d-grid d-sm-flex justify-content-sm-end gap-2">
+                        <a class="btn btn-outline-secondary px-4" href="{{ vehicle_plate_list_url }}">Cancelar</a>
+                        <button class="btn btn-primary px-4" type="submit">{% trans "Guardar cambios" %}</button>
                     </div>
                 </form>
             </div>

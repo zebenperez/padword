@@ -3,7 +3,7 @@ from django.core.paginator import Paginator
 from django.urls import reverse
 from django.utils.translation import ugettext_lazy as _ 
 
-from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, set_session, get_session, get_int
+from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, get_session, get_int
 from padword.decorators import group_required
 from padword.email_lib import send_email
 from .models import *
@@ -15,14 +15,46 @@ from django.conf import settings
 import os, re, requests, time, datetime, csv
 
 
+def _workspace_prefix(request):
+    """Keep route names and session state within the current workspace."""
+    route_name = getattr(getattr(request, 'resolver_match', None), 'url_name', '')
+    if route_name.startswith('projects-manager-admin'):
+        return 'projects-manager-admin'
+    if route_name.startswith('projects-integrations'):
+        return 'projects-integrations'
+    return 'projects-manager'
+
+
+def _workspace_session_key(request, name):
+    return '{}_{}'.format(_workspace_prefix(request).replace('-', '_'), name)
+
+
+def workspace_route_name(request, route):
+    return '{}-{}'.format(_workspace_prefix(request), route)
+
+
+def _can_access_project(request, project):
+    """Integrations operates across all projects; managers keep ownership scope."""
+    return (
+        _workspace_prefix(request) == 'projects-integrations'
+        or project.manager == request.user
+    )
+
+
+def _workspace_projects(request):
+    if _workspace_prefix(request) == 'projects-integrations':
+        return Project.objects.all()
+    return Project.objects.filter(manager=request.user)
+
+
 def get_or_create_projectaux(project):
     obj, created = ProjectAux.objects.get_or_create(project = project)
     return obj 
 
 
 def paginate_projects(request, items):
-    rows = request.session.get("projects_manager_rows", 10)
-    page = request.session.get("projects_manager_page", 1)
+    rows = request.session.get(_workspace_session_key(request, "rows"), 10)
+    page = request.session.get(_workspace_session_key(request, "page"), 1)
     paginator = Paginator(items, rows)
     return paginator.get_page(page), paginator.count
 
@@ -32,12 +64,12 @@ def paginate_projects(request, items):
 @group_required("project_manager")
 def projects(request):
     try:
-        if "projects_manager_page" not in request.session:
-            request.session["projects_manager_page"] = 1
-        if "projects_manager_rows" not in request.session:
-            request.session["projects_manager_rows"] = 10
+        if _workspace_session_key(request, "page") not in request.session:
+            request.session[_workspace_session_key(request, "page")] = 1
+        if _workspace_session_key(request, "rows") not in request.session:
+            request.session[_workspace_session_key(request, "rows")] = 10
 
-        items = Project.objects.filter(manager=request.user)
+        items = _workspace_projects(request)
         items, total_items = paginate_projects(request, items)
         return render(request, "web/projects-manager/projects.html", {
             'items': items,
@@ -53,7 +85,9 @@ def projects(request):
 def projects_search(request):
     try:
         name = get_param(request.GET, "s-name")
-        kwargs = {'manager': request.user}
+        kwargs = {}
+        if _workspace_prefix(request) != 'projects-integrations':
+            kwargs['manager'] = request.user
         if name != "":
             kwargs["name__icontains"] = name
         items = Project.objects.filter(**kwargs)
@@ -70,15 +104,15 @@ def projects_search(request):
 
 @group_required("project_manager")
 def projects_page_rows(request, page=1, rows=10):
-    request.session["projects_manager_page"] = page
-    request.session["projects_manager_rows"] = rows
-    return redirect(request.META.get('HTTP_REFERER') or reverse('projects-manager'))
+    request.session[_workspace_session_key(request, "page")] = page
+    request.session[_workspace_session_key(request, "rows")] = rows
+    return redirect(request.META.get('HTTP_REFERER') or reverse(workspace_route_name(request, 'projects')))
 
 @group_required("project_manager")
 def projects_details(request, obj_id, current_tab=""):
     try:
         obj = get_or_none(Project, obj_id) 
-        if obj.manager != request.user:
+        if obj is None or not _can_access_project(request, obj):
             return render(request, 'error_exception.html', {'exc': 'Permission denied!'})
 
         aux = get_or_create_projectaux(obj)
@@ -111,7 +145,7 @@ def projects_form(request):
 @group_required("project_manager")
 def project_user_token(request):
     obj = get_or_none(ProjectLockUser, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj.project.manager != request.user:
+    if obj is None or not _can_access_project(request, obj.project):
         return render(request, 'error_exception.html', {'exc': 'Permission denied!'})
     if obj != None:
         obj.get_token()
@@ -120,7 +154,7 @@ def project_user_token(request):
 @group_required("project_manager")
 def project_user_refresh_token(request):
     project = get_or_none(Project, get_param(request.GET, "obj_id"))
-    if project.manager != request.user:
+    if project is None or not _can_access_project(request, project):
         return render(request, 'error_exception.html', {'exc': 'Permission denied!'})
     user_lock = project.lock_user
     if user_lock != None:
@@ -192,8 +226,8 @@ def companies_form(request):
     Rooms
 '''
 def get_rooms(request):
-    name = get_session(request, "room_search_name")
-    project_uuid = get_session(request, "manager_project")
+    name = get_session(request, _workspace_session_key(request, "room_search_name"))
+    project_uuid = get_session(request, _workspace_session_key(request, "project"))
 
     item_list = {}
     group_list = LockGroup.objects.filter(project_uuid=project_uuid)
@@ -217,23 +251,28 @@ def get_rooms(request):
 @group_required("project_manager")
 def rooms(request, project_uuid):
     try:
-        set_session(request, "manager_project", project_uuid)
-        item_list = get_rooms(request)
-        return render (request, "web/projects-manager/rooms.html",{'item_list': item_list} )
+        request.session[_workspace_session_key(request, "project")] = project_uuid
+        return render(request, "web/projects-manager/rooms.html", {
+            'project': get_or_none(Project, project_uuid, 'uuid'),
+            'item_list': get_rooms(request),
+            'room_search_name': get_session(request, _workspace_session_key(request, "room_search_name")),
+            'active': 'projects',
+        })
     except Exception as e:
         print(e)
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
 
 @group_required("project_manager")
 def rooms_search (request):
-    name = set_session(request, get_param(request.GET, "room_search_name"))
+    if "room_search_name" in request.GET:
+        request.session[_workspace_session_key(request, "room_search_name")] = request.GET["room_search_name"]
     item_list = get_rooms(request)
     return render (request, "web/projects-manager/rooms-list.html", {"item_list": item_list})
 
 @group_required("project_manager")
 def rooms_form(request):
     try:
-        project = get_or_none(Project, get_session(request, "manager_project"), "uuid")
+        project = get_or_none(Project, get_session(request, _workspace_session_key(request, "project")), "uuid")
 
         obj = get_or_none(Room, get_param(request.GET, "obj_id")) 
         uuid = obj.uuid if obj != None else new_ui_slug(Room)
@@ -275,7 +314,7 @@ def rooms_multiple(request):
 @group_required("project_manager")
 def rooms_multiple_save(request):
     try:
-        project = get_or_none(Project, get_session(request, "manager_project"), "uuid")
+        project = get_or_none(Project, get_session(request, _workspace_session_key(request, "project")), "uuid")
         order = get_int(request.POST["order"])
         alias = request.POST["alias"]
         number = get_int(request.POST["number"])
@@ -290,7 +329,7 @@ def rooms_multiple_save(request):
             #obj.group = 
             obj.save()
             j += 1
-        return redirect(reverse("projects-manager-rooms", kwargs = {'project_uuid': project.uuid})) 
+        return redirect(workspace_route_name(request, 'rooms'), project_uuid=project.uuid)
     except Exception as e:
         print(e)
         return render(request, 'error_exception.html', {'exc':show_exc(e)})

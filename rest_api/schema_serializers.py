@@ -1,10 +1,47 @@
-"""Request serializers used only to describe custom REST API endpoints."""
+"""Serializers for REST API validation and documentation."""
 
 from rest_framework import serializers
 
 
 class EmptySerializer(serializers.Serializer):
     pass
+
+
+class RoomCreateRequestSerializer(serializers.Serializer):
+    number = serializers.CharField(max_length=255)
+    alias = serializers.CharField(max_length=255, allow_blank=True, default="")
+    order = serializers.IntegerField(default=0)
+
+    def validate_number(self, number):
+        if number == "*":
+            raise serializers.ValidationError("El número está reservado para accesos comunes.")
+        return number
+
+
+class GuestByLockQuerySerializer(serializers.Serializer):
+    lock_id = serializers.CharField(
+        max_length=255, help_text="ID de la cerradura (lockId de TTLock)."
+    )
+
+
+class GuestNotFoundSerializer(serializers.Serializer):
+    error = serializers.BooleanField()
+    msg = serializers.CharField()
+
+
+class GuestListQuerySerializer(serializers.Serializer):
+    check_in_from = serializers.DateField(
+        required=False, help_text="Fecha mínima de entrada, inclusive."
+    )
+    check_in_to = serializers.DateField(
+        required=False, help_text="Fecha máxima de entrada, inclusive."
+    )
+    check_out_from = serializers.DateField(
+        required=False, help_text="Fecha mínima de salida, inclusive."
+    )
+    check_out_to = serializers.DateField(
+        required=False, help_text="Fecha máxima de salida, inclusive."
+    )
 
 
 class GuestCreateRequestSerializer(serializers.Serializer):
@@ -20,11 +57,11 @@ class GuestCreateRequestSerializer(serializers.Serializer):
     lock_code = serializers.CharField(required=False, allow_blank=True)
     plates = serializers.CharField(required=False, allow_blank=True, help_text="Matrículas separadas por comas.")
     plate = serializers.CharField(required=False, allow_blank=True, help_text="Alias individual de plates.")
-    plate_type = serializers.CharField(required=False, allow_blank=True, default="01", help_text="Código de tipo; por defecto 01.")
+    plate_type = serializers.CharField(required=False, allow_blank=True, help_text="Código del tipo definido para el proyecto.")
     regime = serializers.CharField(required=False, allow_blank=True)
 
 
 class GuestCarCreateRequestSerializer(serializers.Serializer):
     ext_id = serializers.CharField()
     plate = serializers.CharField()
-    plate_type = serializers.UUIDField(required=False, allow_null=True)
+    plate_type_code = serializers.CharField(required=False, allow_blank=True)

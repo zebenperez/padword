@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block central_content %}
+<div class="card"><div class="card-body">
+    <div class="row">
+        <div class="col-10"><input type="text" class="autosearch form-control form-control-dark w-100" name="s-name" id="s-name" placeholder="{% trans 'Name or company' %}" data-url="{% url 'projects-integrations-search' %}" data-target="project-list" data-related="s-name"></div>
+        <div class="col-2"><a class="btn btn-primary ark" data-url="{% url 'projects-integrations-form' %}" data-target-modal="common-modal">{% trans 'New project' %}</a></div>
+    </div>
+    <div id="project-list" class="mt-3">{% include 'web/projects-integrations/project-list.html' %}</div>
+</div></div>
+{% include 'common-modal.html' %}
+{% endblock central_content %}

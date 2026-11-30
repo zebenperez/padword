@@ -3,22 +3,32 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema, extend_schema_view
 from .logging import RequestIPLoggingMixin
 
+from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from .models_serializers import GuestSerializer, LockSerializer, RoomSerializer, GuestCarSerializer, VehiclePlateSerializer, PlateTypeSerializer, WristbandAccessSerializer
-from .schema_serializers import EmptySerializer, GuestCarCreateRequestSerializer, GuestCreateRequestSerializer
+from .schema_serializers import (
+    EmptySerializer,
+    GuestByLockQuerySerializer,
+    GuestCarCreateRequestSerializer,
+    GuestCreateRequestSerializer,
+    GuestListQuerySerializer,
+    GuestNotFoundSerializer,
+    RoomCreateRequestSerializer,
+)
 
 from guest.models import BackgroundJob, Guest, GuestCar, Regime, GuestRegime, GuestType
 from guest.background_jobs import create_close_bands_job
 from guest.wristband_models import Wristband, WristbandAccess, WristbandAccessPoint, WristbandAccessZone, WristbandType
 from bookings.models import GuestUser, Form
 #from web.models import ProjectUser, Lock, Room
-from web.models import ProjectUser, Room, ProjectLockUser
+from web.models import Project, ProjectUser, Room, ProjectLockUser
 from web.models_lock import Lock, LockCodeExtId
 from web.lock_lib import get_record_type
 from sensibo.models import ProjectSensiboUser
@@ -35,6 +45,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+@extend_schema_view(list=extend_schema(parameters=[GuestListQuerySerializer]))
 class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     """
     API endpoint that allows users to be viewed or edited.
@@ -58,6 +69,23 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Guest.objects.none()
 
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        if self.action != "list":
+            return queryset
+
+        params = GuestListQuerySerializer(data=self.request.query_params.dict())
+        params.is_valid(raise_exception=True)
+        date_lookups = {
+            "check_in_from": "check_in__date__gte",
+            "check_in_to": "check_in__date__lte",
+            "check_out_from": "check_out__date__gte",
+            "check_out_to": "check_out__date__lte",
+        }
+        return queryset.filter(**{
+            date_lookups[name]: value for name, value in params.validated_data.items()
+        }).prefetch_related('cars__plate_type')
+
     def get_project_guest(self, guest_uuid):
         """Return a guest only when it belongs to the authenticated project."""
         pu = ProjectUser.objects.get(username=self.request.user.username)
@@ -66,7 +94,7 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     @extend_schema(
         request=GuestCreateRequestSerializer,
         responses={201: GuestSerializer},
-        description="Crea un huésped. `plate_type` es un código y usa `01` por defecto.",
+        description="Crea un huésped. `plate_type` es un código definido para el proyecto.",
     )
     def create(self, request):
         try:
@@ -89,7 +117,7 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
             # ``plates`` is kept for backwards compatibility.  New clients can
             # send a single optional ``plate`` value instead.
             plates = request.POST.get("plate", request.POST.get("plates", ""))
-            plate_type_code = request.POST.get("plate_type", "01")
+            plate_type_code = request.POST.get("plate_type", "")
             regime = request.POST.get("regime", "")   
 
             if len(data["mobile"]) < 9 and lock_code == "":
@@ -97,23 +125,30 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
                 logger.error("[{}]: \"{}\"".format(self.request.user, msg))
                 return Response(data={'error': 'true', 'msg': msg}, status=status.HTTP_400_BAD_REQUEST)
 
+            plate_type = None
+            if plates and plate_type_code:
+                plate_type = PlateType.objects.available_for_project(
+                    pu.project_uuid
+                ).filter(code=plate_type_code).first()
+                if plate_type is None:
+                    return Response(
+                        data={'error': 'true', 'msg': 'Plate type not found!'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
             serializer = self.serializer_class(data=data)
             if serializer.is_valid():
                 guest = Guest.objects.create(**data)
                 logger.info("[{}]: \"Guest {} {} created\"".format(self.request.user, guest.name, guest.surname))
 
-                guest_data = self.serializer_class(guest).data
                 lock_code_err = guest.add_all_key_code() if lock_code == "" else guest.add_all_key_code(lock_code)
-                guest_data["lock_code_err"] = lock_code_err if "error" in lock_code_err.lower() else "" 
-                guest_data["lock_code"] = guest.lock_code 
 
-                # Gestión de matrículas.  Plate types are identified by their
-                # code; the default type (01, 24 hours) is optional too.
+                # Plate types are identified by a code defined in this project.
                 if plates:
-                    plate_type = PlateType.objects.filter(
-                        code=plate_type_code
-                    ).first()
                     guest.add_plates(plates, plate_type=plate_type)
+
+                guest_data = self.serializer_class(guest).data
+                guest_data["lock_code_err"] = lock_code_err if "error" in lock_code_err.lower() else ""
 
                 #Gestión de régimen
                 guest.update_regime(regime)
@@ -246,7 +281,7 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
                 project_id=project_user.project_uuid,
                 deleted=False,
                 check_out__lt=cutoff,
-            )
+            ).prefetch_related('cars__plate_type')
             deleted_count = 0
             deleted_guests = []
             for guest in guests:
@@ -283,6 +318,53 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
                 {'error': True, 'msg': 'Bad request!'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+    @extend_schema(
+        parameters=[GuestByLockQuerySerializer],
+        responses=PolymorphicProxySerializer(
+            component_name='GuestByLockResponse',
+            serializers=[GuestSerializer, GuestNotFoundSerializer],
+            resource_type_field_name=None,
+        ),
+        description=(
+            "Devuelve la reserva no eliminada con el check-in más reciente para una habitación "
+            "del proyecto a la que está asignada directamente la cerradura. "
+            "La consulta abarca todas las fechas."
+        ),
+    )
+    @action(detail=False, methods=['get'], url_path='by-lock')
+    def by_lock(self, request):
+        params = GuestByLockQuerySerializer(data=request.query_params)
+        params.is_valid(raise_exception=True)
+
+        not_found = {'error': True, 'msg': 'Guest not found!'}
+        try:
+            project_user = ProjectUser.objects.get(username=request.user.username)
+        except (ProjectUser.DoesNotExist, ProjectUser.MultipleObjectsReturned):
+            return Response(not_found)
+
+        project_uuid = project_user.project_uuid
+        if not project_uuid:
+            return Response(not_found)
+
+        matching_locks = Lock.objects.filter(
+            uuid=params.validated_data['lock_id'],
+            project_uuid=project_uuid,
+            room=OuterRef('number'),
+        )
+        # Room and Guest can be routed to different databases.
+        room_numbers = list(
+            Room.objects.filter(project_uuid=project_uuid)
+            .exclude(number__in=('', '*'))
+            .filter(Exists(matching_locks))
+            .values_list('number', flat=True)
+        )
+        guest = Guest.objects.filter(
+            project_id=project_uuid, room__in=room_numbers, deleted=False
+        ).order_by('-check_in', '-check_out', '-pk').first()
+        if guest is None:
+            return Response(not_found)
+        return Response(self.get_serializer(guest).data)
 
     @action(detail=False, methods=['get'])
     def get_locks(self, request):
@@ -423,7 +505,7 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
             pu = ProjectUser.objects.get(username=self.request.user.username)
             guest_list = Guest.objects.filter(
                 project_id=pu.project_uuid, ext_id=guest_ext_id
-            )
+            ).prefetch_related('cars__plate_type')
             logger.info("[{}]: \"Get all guest by ext_id {}\"".format(self.request.user, guest_ext_id))
             return Response(GuestSerializer(guest_list, many=True).data, status=status.HTTP_200_OK)
         except Exception as e:
@@ -1042,16 +1124,43 @@ class RoomViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         try:
             pu = ProjectUser.objects.get(username=self.request.user.username)
-            logger.info("[{}]: \"Room list\"".format(self.request.user))
-            return Room.objects.filter(project_uuid=pu.project_uuid)
-        except:
+        except (ProjectUser.DoesNotExist, ProjectUser.MultipleObjectsReturned) as e:
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Room.objects.none()
+        if not pu.project_uuid:
+            return Room.objects.none()
+        logger.info("[{}]: \"Room list\"".format(self.request.user))
+        return Room.objects.filter(project_uuid=pu.project_uuid)
 
+    @extend_schema(
+        request=RoomCreateRequestSerializer,
+        responses={200: RoomSerializer, 201: RoomSerializer},
+        description="Crea una habitación o devuelve la existente con el mismo número en el proyecto autenticado.",
+    )
     def create(self, request):
-        logger.error("[{}]: \"Create function is not offered in this path.\"".format(self.request.user))
-        response = {'message': 'Create function is not offered in this path.'}
-        return Response(response, status=status.HTTP_403_FORBIDDEN)
+        try:
+            membership = ProjectUser.objects.get(username=request.user.username)
+        except (ProjectUser.DoesNotExist, ProjectUser.MultipleObjectsReturned):
+            raise PermissionDenied("El usuario debe estar asociado a un proyecto.")
+        if not membership.project_uuid:
+            raise PermissionDenied("El usuario debe estar asociado a un proyecto.")
+
+        serializer = RoomCreateRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        room_data = serializer.validated_data
+        with transaction.atomic():
+            project = Project.objects.select_for_update().filter(uuid=membership.project_uuid).order_by("pk").first()
+            if project is None:
+                raise PermissionDenied("El usuario debe estar asociado a un proyecto.")
+            room = Room.objects.filter(project_uuid=project.uuid, number=room_data["number"]).first()
+            created = room is None
+            if created:
+                room = Room.objects.create(uuid=new_ui_slug(Room), project_uuid=project.uuid, **room_data)
+
+        return Response(
+            self.get_serializer(room).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
     def retrieve(self, request, pk=None):
         logger.error("[{}]: \"Retrieve function is not offered in this path.\"".format(self.request.user))
@@ -1409,7 +1518,7 @@ class GuestCarViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
 
             ext_id = request.POST.get('ext_id', "")
             number = request.POST.get('plate', "")
-            plate_type_uuid = request.POST.get('plate_type', "")
+            plate_type_code = request.POST.get('plate_type_code', "")
             guest = Guest.objects.filter(project_id=pu.project_uuid, ext_id=ext_id).first()
 
             if guest == None:
@@ -1418,8 +1527,10 @@ class GuestCarViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
                 return Response(data={'error': 'true', 'msg': msg}, status=status.HTTP_400_BAD_REQUEST)
 
             plate_type = None
-            if plate_type_uuid:
-                plate_type = PlateType.objects.filter(uuid=plate_type_uuid).first()
+            if plate_type_code:
+                plate_type = PlateType.objects.available_for_project(
+                    pu.project_uuid
+                ).filter(code=plate_type_code).first()
                 if plate_type is None:
                     return Response(
                         data={'error': 'true', 'msg': 'Plate type not found!'},
@@ -1431,7 +1542,7 @@ class GuestCarViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
                 guest=guest,
                 defaults={'plate_type': plate_type},
             )
-            if not created and plate_type_uuid and gc.plate_type_id != plate_type.id:
+            if not created and plate_type_code and gc.plate_type_id != plate_type.id:
                 gc.plate_type = plate_type
                 gc.save(update_fields=['plate_type'])
             logger.info("[{}]: \"Guest Car {} created for guest {} {}\"".format(self.request.user, number, guest.name, guest.surname))
@@ -1505,12 +1616,29 @@ class VehiclePlateViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(project_id=self.get_project_uuid())
 
+    def destroy(self, request, *args, **kwargs):
+        vehicle_plate = self.get_object()
+        plate = vehicle_plate.plate
+        vehicle_plate.delete()
+        logger.info(
+            '[{}]: "Vehicle plate {} deleted"'.format(request.user, plate)
+        )
+        return Response(
+            {
+                'success': True,
+                'message': 'Matrícula eliminada correctamente.',
+            },
+            status=status.HTTP_200_OK,
+        )
+
     @action(detail=False, methods=['GET'], url_path='plate-types')
     def plate_types(self, request):
         # Keep this endpoint scoped to accounts with a project, just like the
         # plate CRUD endpoints, even though types themselves are global.
         self.get_project_uuid()
-        plate_types = PlateType.objects.all().order_by('name')
+        plate_types = PlateType.objects.available_for_project(
+            self.get_project_uuid()
+        )
         return Response(PlateTypeSerializer(plate_types, many=True).data)
 
     @action(detail=False, methods=['GET'], url_path='access-plates')

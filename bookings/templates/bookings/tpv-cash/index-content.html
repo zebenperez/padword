@@ -17,8 +17,8 @@
         <div class="col text-center"> {% trans "Fondo:" %} </div>
         <div class="col text-center"> <input type="text" class="form-control" id="ini_cash" name="ini_cash" value=""/> </div>
         <div class="col text-center">
-            <button class="btn btn-sm pointer add-date ark" id="btn-pos-summary" data-url="{% url "cash-new" %}" data-target="file-list" 
-                data-obj_id="{{pos.id}}" data-ini_cash=""> <i class="fas fa-file-csv"></i> {% trans "Save" %}</button>
+            <button class="btn btn-sm pointer add-date ark" id="btn-pos-summary" data-url="{% url 'cash-new' %}{{ pagination_query }}" data-target="file-list"
+                data-obj_id="{{pos.id}}" data-ini_cash="" data-rows="{{ rows }}"> <i class="fas fa-file-csv"></i> {% trans "Save" %}</button>
         </div>
     </div>
     <script> $("#ini_cash").change(function(){ $(".add-date").data("ini_cash", $(this).val()); }); </script>
@@ -75,10 +75,12 @@
                     <td>{% if item.close %}<i class="fas fa-check"></i>{% else %}<i class="fas fa-times"></i>{% endif %}</td>
                     <td class="text-end px-0">
                         {% if not item.close %}
-                            <a class="btn btn-sm ark" data-url="{% url "cash-z" %}" data-target="file-list" data-obj_id="{{item.id}}" 
+                            <a class="btn btn-sm ark" data-url="{% url 'cash-z' %}{{ pagination_query }}" data-target="file-list" data-obj_id="{{item.id}}"
+                                data-page="{{ cash_list.number }}" data-rows="{{ rows }}"
                                 title="{%trans "Close"%}"> <i class="fas fa-door-closed"></i></a>
                         {% endif %}
-                        <a class="btn btn-sm ark" data-url="{% url "cash-remove" %}" data-target="file-list" data-obj_id="{{item.id}}" 
+                        <a class="btn btn-sm ark" data-url="{% url 'cash-remove' %}{{ pagination_query }}" data-target="file-list" data-obj_id="{{item.id}}"
+                            data-page="{{ cash_list.number }}" data-rows="{{ rows }}"
                             title="{%trans "Remove"%}" data-confirm="{% trans "Are you sure to remove this element?" %}"> 
                             <i class="fas fa-trash"></i></a>
                         <a class="btn btn-sm" href="{% url "cash-z-print" item.id %}" title="{%trans "Print"%}" target="_blank"> <i class="fas fa-print"></i></a>
@@ -89,3 +91,4 @@
     </table>
 </div>
 
+{% include "foot_paginator.html" with items=cash_list %}

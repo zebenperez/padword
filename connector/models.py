@@ -1,3 +1,4 @@
+from django.core.validators import MaxValueValidator
 from django.db import models
 from django.utils.translation import ugettext as _
 import datetime
@@ -73,9 +74,47 @@ class ProjectStripeUser(models.Model):
             return None
 
 class ProjectMewsUser(models.Model):
+    DEFAULT_IMPORT_START_TIME = datetime.time(0, 0)
+    DEFAULT_IMPORT_END_TIME = datetime.time(23, 59, 59)
+    MAX_IMPORT_END_DAY_OFFSET = 32767
+    STARTED_STATE = "Started"
+    CONFIRMED_STATE = "Confirmed"
+    BOOKING_STATE_CHOICES = [
+        (STARTED_STATE, _("Started")),
+        (CONFIRMED_STATE, _("Confirmed")),
+    ]
+    INSPECTED_STATE = "Inspected"
+    ROOM_STATE_CHOICES = [
+        ("", _("No comprobar el estado")),
+        (INSPECTED_STATE, _("Inspected")),
+        ("Clean", _("Clean")),
+        ("Dirty", _("Dirty")),
+        ("OutOfService", _("OutOfService")),
+        ("OutOfOrder", _("OutOfOrder")),
+    ]
+
     send_email = models.BooleanField(verbose_name=_('Enviar email'), default=False)
     hour = models.IntegerField(verbose_name=_('Hour to import'), default=0)
     minute = models.IntegerField(verbose_name=_('Minutes to import'), default=0)
+    booking_state = models.CharField(
+        max_length=20,
+        choices=BOOKING_STATE_CHOICES,
+        default=STARTED_STATE,
+        verbose_name=_("Estado de las reservas a importar"),
+    )
+    room_state = models.CharField(
+        max_length=20,
+        choices=ROOM_STATE_CHOICES,
+        default=INSPECTED_STATE,
+        blank=True,
+        verbose_name=_("Estado requerido de la habitación"),
+    )
+    import_start_time = models.TimeField(default=DEFAULT_IMPORT_START_TIME)
+    import_end_time = models.TimeField(default=DEFAULT_IMPORT_END_TIME)
+    import_end_day_offset = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(MAX_IMPORT_END_DAY_OFFSET)],
+    )
     phone = models.CharField(max_length=255, verbose_name=_('Teléfono'), default="")
     email = models.CharField(max_length=255, verbose_name=_('Correo electrónico'), default="")
     text = models.TextField(verbose_name=_('Texto email'), default="")

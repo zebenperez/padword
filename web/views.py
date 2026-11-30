@@ -3,8 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, User
 from django.core import serializers
 from django.core.paginator import Paginator
+from django.db.models.deletion import ProtectedError
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
@@ -17,12 +18,15 @@ from padword.decorators import group_required, is_project_manager_admin
 from guest.models import Regime, ProjectRegime, GuestType, Guest, GuestStripe
 from guest.wristband_models import Wristband, WristbandAccessZone, WristbandAccessZoneTimes, WristbandAccessPoint
 from sensibo.models import ProjectSensiboUser
+from connector.forms import MewsImportWindowForm
 from connector.models import ProjectAvantioUser, ProjectAvaibookUser, ProjectWinhotelUser, ProjectStripeUser, ProjectRoomraccoonUser
 from connector.models import ProjectMewsUser, ProjectCarUser, ProjectCloudbedsUser, ProjectPaytefUser, ProjectZktecoUser
 from connector.models import ProjectOctorateUser, ProjectCaldeaUser
 from connector.cloudbeds_lib import set_webhooks, get_webhooks, remove_webhooks
 from contents.models import Category, PointOfSale, PointOfSaleCategory, Table, PosDiscount, PosDiscountItem
 from bookings.models import Form, FormInstance
+from vehicle_access.forms import PlateTypeForm
+from vehicle_access.models import PlateType
 from .models import *
 from .models_lock import Lock
 #from .lock_lib import ShLock
@@ -38,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 
 
-@group_required("admins", "projects", "categories", "guests", "project_admin", "project_locks", "project_manager", "project_manager_admin", "project_subadmin", "project_satadmin")
+@group_required("admins", "projects", "categories", "guests", "project_admin", "project_locks", "project_manager", "project_integrations", "project_manager_admin", "project_subadmin", "project_satadmin")
 def index(request, chk=None):
     if request.user.groups.filter(name='guests').exists():
         return redirect('pwa-index')
@@ -67,6 +71,9 @@ def index(request, chk=None):
 
     if request.user.groups.filter(name='project_manager').exists():
         return redirect('projects-manager')
+
+    if request.user.groups.filter(name='project_integrations').exists():
+        return redirect('projects-integrations')
 
     if request.user.groups.filter(name='project_manager_admin').exists():
         return redirect('projects-manager-admin')
@@ -565,6 +572,8 @@ def project_details(request, obj_id, current_tab=""):
         thirdpart_list = Thirdpart.objects.all()
         guest_type_list = GuestType.objects.filter(project_uuid=obj.uuid)
         access_zones = WristbandAccessZone.objects.filter(project_uuid=obj.uuid)
+        global_plate_type_list = PlateType.objects.filter(project__isnull=True)
+        project_plate_type_list = PlateType.objects.filter(project=obj)
         #access_list = WristbandAccessPoint.objects.filter(project_uuid=obj.uuid)
         form = Form.objects.filter(form_type__code="tpv", form_type__project_uuid=obj.uuid).first()
         context = {
@@ -593,6 +602,8 @@ def project_details(request, obj_id, current_tab=""):
             'thirdpart_list': thirdpart_list,
             'guest_type_list': guest_type_list,
             'access_zones': access_zones,
+            'global_plate_type_list': global_plate_type_list,
+            'project_plate_type_list': project_plate_type_list,
             'current_tab': current_tab,
             'form': form
         }
@@ -686,10 +697,12 @@ def _integration_return_to_project(request, project):
     route_name = request.POST.get('return_route')
     if route_name == 'projects-manager-admin-details':
         return redirect(route_name, obj_id=project.id, current_tab='integrations')
+    if route_name == 'projects-integrations-details':
+        return redirect(route_name, obj_id=project.id)
     return redirect('project-details', obj_id=project.id, current_tab='integrations')
 
 
-@group_required("admins")
+@group_required("admins", "project_integrations")
 @require_POST
 def project_provision_integrations(request, obj_id):
     """Create (or retrieve) this project in Padword Integrations.
@@ -864,6 +877,44 @@ def project_regime_remove(request):
         print (show_exc(e))
     return render(request, "web/projects/project-form-regime-list.html", {'project_regime_list': project_reg_list, 'obj': project})
     #return render(request, "web/projects/project-form-regime-list.html", {'regime_list_pr': regime_list_pr, 'obj': project})
+
+
+@require_POST
+@group_required("admins")
+def project_plate_type_manage(request):
+    """Manage types owned by a project; global types are deliberately read-only."""
+    project = get_object_or_404(Project, id=request.POST.get("project_id"))
+    action = request.POST.get("action")
+
+    if action == "create":
+        form = PlateTypeForm(request.POST, project=project)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Tipo de matrícula creado correctamente.")
+        else:
+            messages.error(request, "No se pudo crear el tipo: {}".format(form.errors.as_text()))
+    elif action == "update":
+        plate_type = get_object_or_404(
+            PlateType, id=request.POST.get("plate_type_id"), project=project
+        )
+        form = PlateTypeForm(request.POST, instance=plate_type, project=project)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Tipo de matrícula actualizado correctamente.")
+        else:
+            messages.error(request, "No se pudo actualizar el tipo: {}".format(form.errors.as_text()))
+    elif action == "delete":
+        plate_type = get_object_or_404(
+            PlateType, id=request.POST.get("plate_type_id"), project=project
+        )
+        try:
+            plate_type.delete()
+        except ProtectedError:
+            messages.error(request, "No se puede eliminar un tipo que está en uso.")
+        else:
+            messages.success(request, "Tipo de matrícula eliminado correctamente.")
+
+    return redirect("project-details", obj_id=project.id, current_tab="plate-types")
 
 @group_required("admins")
 def project_pos_add(request):
@@ -1144,7 +1195,7 @@ def project_set_winhotel_schedule(request):
         print (show_exc(e))
         return HttpResponse("Error!")
 
-@group_required("admins", "project_admin", "project_manager")
+@group_required("admins", "project_admin", "project_manager", "project_integrations")
 def project_set_lock_schedule(request):
     try:
         user_lock = get_or_none(ProjectLockUser, get_param(request.GET, "obj_id"))
@@ -1198,6 +1249,33 @@ def project_set_mews_schedule(request):
     except Exception as e:
         print (show_exc(e))
         return HttpResponse("Error!")
+
+@group_required("admins")
+@require_POST
+def project_set_mews_import_setting(request, obj_id, field):
+    value = request.POST.get("value")
+    choices = ProjectMewsUser._meta.get_field(field).choices
+    if value not in dict(choices):
+        return HttpResponse(_("Valor no válido para la configuración de Mews."), status=400)
+
+    user_mews = get_object_or_404(ProjectMewsUser, pk=obj_id)
+    setattr(user_mews, field, value)
+    user_mews.save(update_fields=[field])
+    return HttpResponse("Saved!")
+
+
+@group_required("admins")
+@require_POST
+def project_set_mews_import_window(request, obj_id):
+    user_mews = get_object_or_404(ProjectMewsUser, pk=obj_id)
+    form = MewsImportWindowForm(request.POST, instance=user_mews)
+    if not form.is_valid():
+        errors = "\n".join(error for errors in form.errors.values() for error in errors)
+        return HttpResponse(errors, status=400, content_type="text/plain")
+
+    form.save(commit=False).save(update_fields=form.Meta.fields)
+    return HttpResponse("Saved!")
+
 
 @group_required("admins")
 def project_set_cloudbeds_schedule(request):
@@ -1480,7 +1558,7 @@ def project_thirdpart_remove(request):
         print (show_exc(e))
     return render(request, "web/projects/project-form-thirdpart-list.html", {'obj':project, 'thirdpart_list':item_list,})
 
-@group_required("admins","project_manager")
+@group_required("admins", "project_manager", "project_integrations")
 def project_thirdpart_toggle(request):
     try:
         project = get_or_none(Project, request.GET["project_id"])

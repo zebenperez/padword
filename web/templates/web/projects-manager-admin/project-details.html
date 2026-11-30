@@ -8,11 +8,8 @@
         {% include 'web/projects-manager/project-form-main.html' %}
         <div id="project-tabs">{% include 'web/projects-manager-admin/project-details-tabs.html' %}</div>
     </div></div>
-    <div class="d-flex justify-content-end p-2">
-        <form method="post" action="{% url 'project-provision-integrations' obj.id %}" class="m-2">{% csrf_token %}
-            <input type="hidden" name="return_route" value="projects-manager-admin-details">
-            <button type="submit" class="btn btn-outline-primary"><i class="fas fa-plug"></i> {% trans 'Create in Integrations' %}</button>
-        </form>
+    <div class="d-flex justify-content-end align-items-start p-2">
+        {% project_integration_provision obj return_route='projects-manager-admin-details' %}
         <a class="btn btn-primary m-2" href="{% url 'projects-manager-admin' %}">{% trans 'Save' %}</a>
     </div>
     {% include 'common-modal.html' %}

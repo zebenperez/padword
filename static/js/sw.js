@@ -1,4 +1,4 @@
-var version = 'v1::';
+var version = 'v2::';
 
 self.addEventListener("install", function(event) {
   console.log('WORKER: install event in progress.');
@@ -24,8 +24,15 @@ self.addEventListener("install", function(event) {
       })
       .then(function() {
         console.log('WORKER: install completed');
+        // Apply the fix immediately instead of leaving an old worker in
+        // control until every Padword tab has been closed.
+        return self.skipWaiting();
       })
   );
+});
+
+self.addEventListener('activate', function(event) {
+  event.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('push', function(e) {
@@ -49,9 +56,6 @@ self.addEventListener('push', function(e) {
   );
 });
 
-addEventListener('fetch', event => {
-  // Prevent the default, and handle the request ourselves.
-  event.respondWith(async function() {
-    return fetch(event.request);
-  }());
-});
+// Do not intercept normal application requests.  This worker is only used
+// for notifications and its small install-time cache; proxying every request
+// through it can make AJAX calls fail before they reach Django.

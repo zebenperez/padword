@@ -76,7 +76,7 @@ def room_remove(request):
         obj.delete()
     return render (request, "web/rooms/rooms-list.html", {'list_projects': get_projects(request)})
 
-@group_required("admins", "project_manager")
+@group_required("admins", "project_manager", "project_integrations")
 def room_set_group(request):
     try:
         obj = get_or_none(Room, request.GET["obj_id"])

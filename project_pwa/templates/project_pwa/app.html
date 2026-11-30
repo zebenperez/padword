@@ -76,50 +76,23 @@ footer {
 
 
     </style>
+    {% if config.app_layout == 'cards' %}{% include 'project_pwa/access_cards_styles.html' %}{% endif %}
 </head>
 <body>
     <header><span></span>{% if pwa.app_logo %}<img src="{{ pwa.app_logo.url }}" alt="{{ pwa.name }}">{% elif pwa.logo %}<img src="{{ pwa.logo.url }}" alt="{{ pwa.name }}">{% else %}<strong>{{ pwa.name }}</strong>{% endif %}<form method="post" action="{% url 'project-pwa-logout' pwa.uuid %}">{% csrf_token %}<button type="submit" class="pwa-logout">Salir</button></form></header>
+    {% if config.app_layout == 'cards' %}
+    <main class="pwa-access-screen">
+        {% include 'project_pwa/access_cards.html' %}
+    </main>
+    {% else %}
     <main{% if pwa.app_background %} style="background: url('{{ pwa.app_background.url }}') center / cover"{% endif %}>
         <h1>Habitación {{ guest_data.room_name }}</h1>
         <div class="pwa-lock-list">{% for lock in guest_data.locks %}<button type="button" class="pwa-lock" data-open-url="{% url 'project-pwa-open-lock' pwa.uuid lock.id %}">{{ lock.name }}</button>{% empty %}<p>No hay cerraduras disponibles.</p>{% endfor %}</div>
     </main>
-        {% if content.footer_text %}<footer>{{ content.footer_text }}</footer>{% endif %}
+    {% if content.footer_text %}<footer>{{ content.footer_text }}</footer>{% endif %}
+    {% endif %}
+    {% include 'project_pwa/lock_controls.html' %}
     <script>
-        function csrfToken() { return document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || ''; }
-        function restoreLockButton(button) {
-            button.classList.remove('is-opening', 'is-opened');
-            button.removeAttribute('aria-busy');
-            button.textContent = button.dataset.label;
-            button.disabled = false;
-        }
-        document.addEventListener('click', async event => {
-            const button = event.target.closest('.pwa-lock');
-            if (!button || button.disabled) return;
-            button.dataset.label = button.textContent;
-            button.disabled = true;
-            button.setAttribute('aria-busy', 'true');
-            button.classList.add('is-opening');
-            button.textContent = 'Abriendo…';
-            try {
-                const response = await fetch(button.dataset.openUrl, {
-                    method: 'POST', credentials: 'same-origin',
-                    headers: {'X-CSRFToken': decodeURIComponent(csrfToken())},
-                });
-                const data = await response.json();
-                if (!data.ok) {
-                    alert(data.error || 'La cerradura no se ha podido abrir.');
-                    restoreLockButton(button);
-                    return;
-                }
-                button.classList.replace('is-opening', 'is-opened');
-                button.removeAttribute('aria-busy');
-                button.textContent = 'Abierta ✓';
-                setTimeout(() => restoreLockButton(button), 1800);
-            } catch (_) {
-                alert('La cerradura no se ha podido abrir. Comprueba tu conexión.');
-                restoreLockButton(button);
-            }
-        });
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('{% url "project-pwa-service-worker" pwa.uuid %}');
     </script>
 </body>

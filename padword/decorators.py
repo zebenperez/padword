@@ -1,3 +1,5 @@
+from functools import wraps
+
 from django.shortcuts import render, redirect
 from django.urls import resolve
 from web.models import ProjectUser, Project, Waiter
@@ -31,6 +33,7 @@ def is_project_manager_admin(user):
 
 def group_required(*group_names):
     def _method_wrapper(f):
+        @wraps(f)
         def _arguments_wrapper(request, *args, **kwargs) :
             logger.info("[{}]: \"{}\"".format(request.user, request.path_info))
             if request.user.is_authenticated:

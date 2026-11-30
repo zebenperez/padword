@@ -1,7 +1,9 @@
 from django.template.loader import render_to_string
 from django.conf import settings
 from django.utils.translation import gettext as _
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from dateutil.relativedelta import relativedelta
+from connector.models import ProjectMewsUser
 from web.models import Room, Project
 from guest.models import Guest, KeyCode
 from padword.commons import new_ui_slug
@@ -25,10 +27,9 @@ except:
 BOOKINGS_URL = "reservations/getAll/2023-06-06"
 CUSTOMERS_URL = "customers/getAll"
 RESOURCES_URL = "resources/getAll"
-CONFIRM_STATE = "Confirmed"
-STARTED_STATE = "Started"
+CONFIRM_STATE = ProjectMewsUser.CONFIRMED_STATE
+STARTED_STATE = ProjectMewsUser.STARTED_STATE
 CANCELED_STATE = "Canceled"
-INSPECTED_STATE = "Inspected"
 
 def get_param(dic, key):
     return dic[key] if key in dic else ""
@@ -68,12 +69,17 @@ class MewsAPIError(Exception):
         return 'Error: {}'.format(self.menssage)
 
 class Mews():
-    def __init__(self, client_token, access_token):
+    def __init__(
+        self, client_token, access_token, *,
+        start_time=ProjectMewsUser.DEFAULT_IMPORT_START_TIME,
+        end_time=ProjectMewsUser.DEFAULT_IMPORT_END_TIME,
+        end_day_offset=0,
+    ):
         self.client_token = client_token
         self.access_token = access_token
-        self.ini_date = datetime.now().strftime("%Y-%m-%dT00:00:00Z")
-        self.end_date = datetime.now().strftime("%Y-%m-%dT23:59:59Z")
-        #self.end_date = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT23:59:59Z")
+        today = datetime.now(timezone.utc).date()
+        self.ini_date = datetime.combine(today, start_time, tzinfo=timezone.utc)
+        self.end_date = datetime.combine(today + timedelta(days=end_day_offset), end_time, tzinfo=timezone.utc)
     
     def __send_request__(self, _url_request, _params=""):
         try:
@@ -111,27 +117,43 @@ class Mews():
             raise MewsAPIError(menssage=err)
 
     def get_bookings(self, state=STARTED_STATE):
+        if self.end_date <= self.ini_date:
+            raise MewsAPIError(_("El fin del intervalo de importación debe ser posterior al inicio."))
+
         try:
-            _url_request = "{}{}".format(API_URL, BOOKINGS_URL)
-            #print(_url_request)
+            url = f"{API_URL}{BOOKINGS_URL}"
             params = {
-                    "ClientToken": "{}".format(self.client_token),
-                    "AccessToken": "{}".format(self.access_token),
-                    "Client": CLIENT_ID,
-                    "Limitation": {
-                        "Count": 1000
-                    },
-                    "ScheduledStartUtc": {
-                        "StartUtc": self.ini_date,
-                        "EndUtc": self.end_date
-                    },
-                    "States": [state]
+                "ClientToken": "{}".format(self.client_token),
+                "AccessToken": "{}".format(self.access_token),
+                "Client": CLIENT_ID,
+                "States": [state],
             }
-            print(_url_request)
-            print(params)
-            dic = self.__send_post_request__(_url_request, params).json()
-            items = dic["Reservations"]
-            return items
+            reservations = []
+            start = self.ini_date
+            while start < self.end_date:
+                # Mews limits ScheduledStartUtc to three months per request.
+                end = min(start + relativedelta(months=3), self.end_date)
+                interval = {
+                    "StartUtc": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "EndUtc": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
+                limitation = {"Count": 1000}
+                while True:
+                    page = self.__send_post_request__(url, {
+                        **params,
+                        "ScheduledStartUtc": interval,
+                        "Limitation": limitation,
+                    }).json()
+                    items = page["Reservations"]
+                    reservations.extend(items)
+                    cursor = page.get("Cursor")
+                    if len(items) < limitation["Count"] or not cursor:
+                        break
+                    if cursor == limitation.get("Cursor"):
+                        raise ValueError("Mews returned a repeated reservations cursor")
+                    limitation = {"Count": limitation["Count"], "Cursor": cursor}
+                start = end
+            return reservations
         except Exception as err:
             raise MewsAPIError(menssage=err)
 
@@ -262,16 +284,19 @@ def create_booking(pmu, booking, av):
     checkout = project.local_date(get_date(booking.end))
     #checkin = get_date(booking.start)
     #checkout = get_date(booking.end)
-    room = booking.room.number if booking.room != None else "-1"
-    room_inspected = True if booking.room != None and booking.room.state == INSPECTED_STATE else False
-    room_ex = room_exist(pmu.project_uuid, room)
+    room = booking.room
+    required_room_state = pmu.room_state
     err = ""
 
     write_log("---- CREANDO RESERVA MEWS")
     write_log(f"ID: {booking.id} - Número:{booking.number} - Checkin:{checkin} - Checkout:{checkout}")
 
-    if room_ex and room_inspected: # Si el huésped tiene habitación asignada y está "Inspected"
-        write_log("--Reserva con habitación 'inspeccionada'")
+    if (
+        room is not None
+        and (not required_room_state or room.state == required_room_state)
+        and room_exist(pmu.project_uuid, room.number)
+    ):
+        write_log(f"--Reserva con habitación {room.number} en estado {room.state!r}")
         ext_id = get_ext_id(booking)
         guest = Guest.objects.filter(ext_id=ext_id, project_id=pmu.project_uuid, deleted=0).first()
         if guest == None:
@@ -289,7 +314,7 @@ def create_booking(pmu, booking, av):
         # for the lock-code creation that happens immediately after save().
         guest.check_in = checkin.replace(tzinfo=None)
         guest.check_out = checkout.replace(tzinfo=None)
-        guest.room = room
+        guest.room = room.number
         guest.save()
 
         if booking.created:
@@ -326,8 +351,13 @@ def create_room(pmu, room, i):
         r = Room.objects.create(project_uuid=pmu.project_uuid, number=room.number, alias=room.number, order=i, uuid=new_ui_slug(Room))
 
 def get_booking_list(pmu):
-    av = Mews(pmu.client_token, pmu.access_token)
-    result = av.get_bookings()
+    av = Mews(
+        pmu.client_token, pmu.access_token,
+        start_time=pmu.import_start_time,
+        end_time=pmu.import_end_time,
+        end_day_offset=pmu.import_end_day_offset,
+    )
+    result = av.get_bookings(state=pmu.booking_state)
     #print(result)
     booking_list = []
     i = 0

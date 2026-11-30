@@ -164,6 +164,13 @@
                     </li>
                 {% endif %}
 
+                {% if user_project|have_menu:"lock_operations" %}
+                    <li class="nav-item">
+                        <a class="nav-link {%if "lock-operations" in path%}active{%endif%}" href="{% url 'lock-operations-dashboard' %}">
+                            <i class="fas fa-bell"></i> Operaciones de cerraduras</a>
+                    </li>
+                {% endif %}
+
                 {% if user_project|have_menu:"rooms" %}
                     <li class="nav-item">
                         <a class="nav-link {%if "rooms" in path%}active{%endif%}" href="{% url 'rooms-by-project' %}">
@@ -292,6 +299,12 @@
         <hr/>
         <li class="nav-item"><a class="nav-link {%if active == "companies"%}active{%endif%}" 
             href="{%url "projects-manager-companies"%}"> <i class="fas fa-home"></i> {% trans "Companies" %} </a> </li>
+    {% elif menu == "project_integrations" %}
+        <li class="nav-item"><a class="nav-link {%if active == "projects"%}active{%endif%}" href="{% url "projects-integrations" %}">
+            <i class="far fa-folder-open"></i> {% trans "Projects" %} </a> </li>
+        <hr/>
+        <li class="nav-item"><a class="nav-link {%if active == "companies"%}active{%endif%}"
+            href="{%url "projects-integrations-companies"%}"> <i class="fas fa-home"></i> {% trans "Companies" %} </a> </li>
     {% elif menu == "project_manager_admin" %}
         <li class="nav-item"><a class="nav-link {%if active == "projects"%}active{%endif%}" href="{% url "projects-manager-admin" %}">
             <i class="far fa-folder-open"></i> {% trans "Projects" %} </a> </li>

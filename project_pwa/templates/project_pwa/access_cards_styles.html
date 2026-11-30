@@ -1,0 +1,64 @@
+<style>
+    .pwa-app--cards { overflow: auto; }
+    .pwa-app--cards > header { flex-shrink: 0; }
+    .pwa-app .pwa-access-screen,
+    .pwa-access-screen { display: flex; flex: 1; padding: 0; }
+    .pwa-access-cards {
+        display: flex;
+        flex: 1;
+        padding: 1rem;
+        min-width: 0;
+        background-position: center;
+        background-size: cover;
+    }
+    .pwa-access-cards-content {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 1.5rem;
+        min-width: 0;
+        max-width: 36rem;
+        margin: 0 auto;
+    }
+    .pwa-room-access {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .75rem;
+    }
+    .pwa-access-cards .pwa-access-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        min-width: 0;
+        min-height: 0;
+        margin: 0;
+        padding: .75rem;
+        border: 1px solid var(--button-border);
+        border-radius: .75rem;
+        background: var(--button-bg);
+        color: var(--lock-text);
+        text-align: left;
+        font-family: inherit;
+        font-size: var(--lock-size);
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+        overflow: auto;
+    }
+    .pwa-access-card[data-open-url] { cursor: pointer; }
+    .pwa-access-card-title { display: block; font-weight: 700; }
+    .pwa-access-card-hint { display: block; font-size: .8rem; }
+    .pwa-access-cards .pwa-access-card.is-opening::before { content: none; }
+    .pwa-access-cards .pwa-access-card.is-opened { background: #dcfce7; border-color: #16a34a; color: #166534; }
+    .pwa-access-summary {
+        margin-top: auto;
+        padding: .75rem;
+        border-top: 1px solid var(--footer-border);
+        background: var(--footer-bg);
+        color: var(--footer-text);
+        font-size: var(--footer-size);
+        text-align: center;
+    }
+</style>

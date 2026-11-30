@@ -211,6 +211,8 @@
     background-size: cover;
     background-position: center
 }
+.pwa-preview-access-cards { display:flex; flex:1; }
+.pwa-preview-body[hidden], .pwa-preview-access-cards[hidden] { display:none; }
 .pwa-preview-room { 
 	color:var(--room-color); 
 	font-size:var(--room-size); 
@@ -269,6 +271,7 @@
 	} 
 }
 </style>
+{% if step == 'app' %}{% include 'project_pwa/access_cards_styles.html' %}{% endif %}
 {% endblock extrahead %}
 
 {% block central_content %}
@@ -428,6 +431,23 @@
 
                     <h4 class="mb-4">Configuración PWA</h4>
                     <section class="pwa-config-section">
+                        <div class="col-md-6">
+                            <label for="app_layout">Plantilla de la PWA</label>
+                            <select class="form-select" id="app_layout" name="app_layout">
+                                <option value="classic"{% if config.app_layout == 'classic' %} selected{% endif %}>Clásica</option>
+                                <option value="cards"{% if config.app_layout == 'cards' %} selected{% endif %}>Tarjetas de acceso</option>
+                            </select>
+                        </div>
+                    </section>
+                    <fieldset id="access-card-settings" class="pwa-config-section"{% if config.app_layout != 'cards' %} hidden disabled{% endif %}>
+                        <legend class="pwa-config-section-title mb-3">Tarjetas de acceso</legend>
+                        <p class="text-muted small mb-3">Se muestra una tarjeta por cerradura de la habitación asignada a la reserva.</p>
+                        <div class="col-md-6">
+                            <label for="room_access_hint">Texto bajo cada acceso</label>
+                            <input class="form-control" id="room_access_hint" name="room_access_hint" maxlength="120" value="{{ content.room_access_hint }}">
+                        </div>
+                    </fieldset>
+                    <section class="pwa-config-section">
                         <h5 class="pwa-config-section-title mb-3">Imagen de fondo</h5>
                         <div class="row g-3">
                             <div class="col-md-6">
@@ -528,22 +548,136 @@
                     </section>
     {% endif %}
 
-    </div></div></div><div class="col-xl-3 pwa-preview-column"><div class="pwa-preview">{% if step == 'login' %}<div id="preview-background" class="pwa-preview-login"{% if pwa.background %} style="background-image:url('{{ pwa.background.url }}')"{% endif %}><div class="pwa-preview-login-card"><img id="preview-logo" class="pwa-preview-login-logo"{% if pwa.logo %} src="{{ pwa.logo.url }}"{% else %} hidden{% endif %} alt="Logo"><strong id="preview-logo-text"{% if pwa.logo %} hidden{% endif %}>{{ pwa.name }}</strong><div class="pwa-preview-login-title" data-preview="login_title">{{ content.login_title }}</div><div class="pwa-preview-login-subtitle" data-preview="login_subtitle">{{ content.login_subtitle }}</div><select disabled><option>ES</option></select><input disabled value="Teléfono o correo"><input disabled value="Número de habitación"><button type="button">Acceder</button></div></div>{% elif step == 'blocked' %}<div id="preview-background" class="pwa-preview-login"{% if pwa.background %} style="background-image:url('{{ pwa.background.url }}')"{% endif %}><div class="pwa-preview-login-card"><img class="pwa-preview-login-logo"{% if pwa.logo %} src="{{ pwa.logo.url }}"{% else %} hidden{% endif %} alt="Logo"><strong{% if pwa.logo %} hidden{% endif %}>{{ pwa.name }}</strong><div class="pwa-preview-login-title" data-preview="access_blocked_title">{{ content.access_blocked_title }}</div><div class="pwa-preview-login-subtitle" data-preview="access_blocked_message" style="white-space:pre-line">{{ content.access_blocked_message }}</div></div></div>{% else %}<div class="pwa-preview-header"><span></span><strong id="preview-header-text"{% if pwa.app_logo or pwa.logo %} hidden{% endif %}>{{ pwa.name }}</strong><img id="preview-logo" class="pwa-preview-logo"{% if pwa.app_logo %} src="{{ pwa.app_logo.url }}"{% elif pwa.logo %} src="{{ pwa.logo.url }}"{% else %} hidden{% endif %} alt="Logo"><i class="fas fa-bars pwa-preview-menu"></i></div><div id="preview-background" class="pwa-preview-body"{% if pwa.app_background %} style="background-image:url('{{ pwa.app_background.url }}')"{% endif %}><div class="pwa-preview-room">Habitación 000</div><button type="button" class="pwa-preview-lock"><i class="fas fa-lock"></i> Cerradura</button><div class="pwa-preview-footer" data-preview="footer_text"{% if not content.footer_text %} hidden{% endif %}>{{ content.footer_text }}</div></div>{% endif %}</div></div></div></form>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 pwa-preview-column">
+                <div class="pwa-preview">
+                    {% if step == 'login' or step == 'blocked' %}
+                    <div id="preview-background" class="pwa-preview-login"{% if pwa.background %} style="background-image:url('{{ pwa.background.url }}')"{% endif %}>
+                        <div class="pwa-preview-login-card">
+                            <img id="preview-logo" class="pwa-preview-login-logo"{% if pwa.logo %} src="{{ pwa.logo.url }}"{% else %} hidden{% endif %} alt="Logo">
+                            <strong id="preview-logo-text"{% if pwa.logo %} hidden{% endif %}>{{ pwa.name }}</strong>
+                            {% if step == 'login' %}
+                            <div class="pwa-preview-login-title" data-preview="login_title">{{ content.login_title }}</div>
+                            <div class="pwa-preview-login-subtitle" data-preview="login_subtitle">{{ content.login_subtitle }}</div>
+                            <select disabled><option>ES</option></select>
+                            <input disabled value="Teléfono o correo">
+                            <input disabled value="Número de habitación">
+                            <button type="button">Acceder</button>
+                            {% else %}
+                            <div class="pwa-preview-login-title" data-preview="access_blocked_title">{{ content.access_blocked_title }}</div>
+                            <div class="pwa-preview-login-subtitle" data-preview="access_blocked_message" style="white-space:pre-line">{{ content.access_blocked_message }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="pwa-preview-header">
+                        <span></span>
+                        <strong id="preview-header-text"{% if pwa.app_logo or pwa.logo %} hidden{% endif %}>{{ pwa.name }}</strong>
+                        <img id="preview-logo" class="pwa-preview-logo"{% if pwa.app_logo %} src="{{ pwa.app_logo.url }}"{% elif pwa.logo %} src="{{ pwa.logo.url }}"{% else %} hidden{% endif %} alt="Logo">
+                        <i class="fas fa-bars pwa-preview-menu"></i>
+                    </div>
+                    <div id="preview-background" class="pwa-preview-body"{% if pwa.app_background %} style="background-image:url('{{ pwa.app_background.url }}')"{% endif %}{% if config.app_layout == 'cards' %} hidden{% endif %}>
+                        <div class="pwa-preview-room">Habitación 000</div>
+                        <button type="button" class="pwa-preview-lock"><i class="fas fa-lock"></i> Cerradura</button>
+                        <div class="pwa-preview-footer" data-preview="footer_text"{% if not content.footer_text %} hidden{% endif %}>{{ content.footer_text }}</div>
+                    </div>
+                    <div class="pwa-preview-access-cards"{% if config.app_layout != 'cards' %} hidden{% endif %}>
+                        {% include 'project_pwa/access_cards.html' with guest_data=preview_guest_data preview=True %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </form>
 </div>
 <script>
-(() => { const root=document.querySelector('.pwa-wizard'), form=document.getElementById('pwa-form'); const variables={header_bg:'--header-bg',header_border:'--header-border',menu_color:'--menu-color',header_size:'--header-size',room_color:'--room-color',room_size:'--room-size',login_form_bg:'--login-form-bg',login_title_color:'--login-title-color',login_title_size:'--login-title-size',login_subtitle_color:'--login-subtitle-color',login_subtitle_size:'--login-subtitle-size',login_field_border:'--login-field-border',login_field_border_width:'--login-field-border-width',login_field_bg:'--login-field-bg',login_field_text:'--login-field-text',login_field_size:'--login-field-size',login_button_border:'--login-button-border',login_button_border_width:'--login-button-border-width',login_button_bg:'--login-button-bg',login_button_text:'--login-button-text',login_button_size:'--login-button-size',button_border:'--button-border',button_bg:'--button-bg',lock_text:'--lock-text',lock_size:'--lock-size',footer_border:'--footer-border',footer_color:'--footer-text',footer_size:'--footer-size',footer_bg:'--footer-bg',login_logo_size:'--login-logo-size'}; Object.entries(variables).forEach(([name,variable])=>{const input=form.querySelector(`[name="${name}"]`);if(input) input.addEventListener('input',()=>root.style.setProperty(variable,input.value+(name.endsWith('_size')||name.endsWith('_width')?'px':'')));}); ['login_title','login_subtitle','footer_text'].forEach(name=>{const input=form.querySelector(`[name="${name}"]`),preview=document.querySelector(`[data-preview="${name}"]`);if(input&&preview){const refresh=()=>{preview.textContent=input.value;preview.hidden=name==='footer_text'&&!input.value.trim();};input.addEventListener('input',refresh);refresh();}}); const headerText=form.querySelector('[name="name"]'),headerPreview=document.getElementById('preview-header-text');if(headerText&&headerPreview) headerText.addEventListener('input',()=>headerPreview.textContent=headerText.value); const logo=form.querySelector('[name="logo"], [name="app_logo"]');if(logo) logo.addEventListener('change',event=>{const file=event.target.files[0];if(!file)return;const preview=document.getElementById('preview-logo');if(preview){preview.src=URL.createObjectURL(file);preview.hidden=false;}const text=document.getElementById('preview-logo-text');if(text) text.hidden=true;if(headerPreview) headerPreview.hidden=true;}); const background=form.querySelector('[name="background"], [name="app_background"]');if(background) background.addEventListener('change',event=>{const file=event.target.files[0];if(file) document.getElementById('preview-background').style.backgroundImage=`url(${URL.createObjectURL(file)})`;}); })();
-</script>
-<script>
 (() => {
+    const root = document.querySelector('.pwa-wizard');
     const form = document.getElementById('pwa-form');
-    ['access_blocked_title', 'access_blocked_message'].forEach(name => {
-        const input = form.querySelector(`[name="${name}"]`);
-        const preview = document.querySelector(`[data-preview="${name}"]`);
-        if (!input || !preview) return;
-        const refresh = () => { preview.textContent = input.value; };
+    const variables = {
+        header_bg: '--header-bg', header_border: '--header-border', menu_color: '--menu-color',
+        header_size: '--header-size', room_color: '--room-color', room_size: '--room-size',
+        login_form_bg: '--login-form-bg', login_title_color: '--login-title-color',
+        login_title_size: '--login-title-size', login_subtitle_color: '--login-subtitle-color',
+        login_subtitle_size: '--login-subtitle-size', login_field_border: '--login-field-border',
+        login_field_border_width: '--login-field-border-width', login_field_bg: '--login-field-bg',
+        login_field_text: '--login-field-text', login_field_size: '--login-field-size',
+        login_button_border: '--login-button-border', login_button_border_width: '--login-button-border-width',
+        login_button_bg: '--login-button-bg', login_button_text: '--login-button-text',
+        login_button_size: '--login-button-size', button_border: '--button-border',
+        button_bg: '--button-bg', lock_text: '--lock-text', lock_size: '--lock-size',
+        footer_border: '--footer-border', footer_color: '--footer-text', footer_size: '--footer-size',
+        footer_bg: '--footer-bg', login_logo_size: '--login-logo-size',
+    };
+    Object.entries(variables).forEach(([name, variable]) => {
+        const input = form.elements[name];
+        if (!input) return;
+        const unit = name.endsWith('_size') || name.endsWith('_width') ? 'px' : '';
+        input.addEventListener('input', () => root.style.setProperty(variable, input.value + unit));
+    });
+
+    const textFields = [
+        'login_title', 'login_subtitle', 'access_blocked_title', 'access_blocked_message',
+        'footer_text', 'room_access_hint',
+    ];
+    textFields.forEach(name => {
+        const input = form.elements[name];
+        if (!input) return;
+        const previews = root.querySelectorAll(`[data-preview="${name}"]`);
+        const refresh = () => {
+            const value = input.value;
+            previews.forEach(preview => {
+                preview.textContent = value;
+                if (name === 'footer_text') preview.hidden = !value.trim();
+            });
+        };
         input.addEventListener('input', refresh);
         refresh();
     });
+
+    const headerText = form.elements.name;
+    const headerPreview = document.getElementById('preview-header-text');
+    if (headerText && headerPreview) {
+        headerText.addEventListener('input', () => { headerPreview.textContent = headerText.value; });
+    }
+
+    const logo = form.elements.logo || form.elements.app_logo;
+    if (logo) logo.addEventListener('change', event => {
+        const file = event.target.files[0];
+        if (!file) return;
+        const preview = document.getElementById('preview-logo');
+        preview.src = URL.createObjectURL(file);
+        preview.hidden = false;
+        const text = document.getElementById('preview-logo-text') || headerPreview;
+        if (text) text.hidden = true;
+    });
+
+    const previewBackground = document.getElementById('preview-background');
+    const cardsBackground = root.querySelector('.pwa-access-cards');
+    const background = form.elements.background || form.elements.app_background;
+    if (background) background.addEventListener('change', event => {
+        const file = event.target.files[0];
+        if (!file) return;
+        const image = `url(${URL.createObjectURL(file)})`;
+        previewBackground.style.backgroundImage = image;
+        if (cardsBackground) cardsBackground.style.backgroundImage = image;
+    });
+
+    const layout = form.elements.app_layout;
+    if (layout) {
+        const settings = document.getElementById('access-card-settings');
+        const cardsPreview = root.querySelector('.pwa-preview-access-cards');
+        const updateLayout = () => {
+            const useCards = layout.value === 'cards';
+            settings.hidden = settings.disabled = !useCards;
+            cardsPreview.hidden = !useCards;
+            previewBackground.hidden = useCards;
+        };
+        layout.addEventListener('change', updateLayout);
+        updateLayout();
+    }
 })();
 </script>
 {% endblock central_content %}

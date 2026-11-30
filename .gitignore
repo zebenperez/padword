@@ -1,5 +1,10 @@
 *.pyc
 migrations
+!connector/migrations/
+connector/migrations/*
+!connector/migrations/0060_projectmewsuser_booking_state.py
+!connector/migrations/0061_projectmewsuser_room_state.py
+!connector/migrations/0062_projectmewsuser_import_window.py
 !guest/migrations/
 guest/migrations/*
 !guest/migrations/0046_guestaccesslink.py
@@ -16,6 +21,10 @@ vehicle_access/migrations/*.py
 !vehicle_access/migrations/0002_platetype_uuid.py
 !vehicle_access/migrations/0003_vehicleplate_uuid.py
 !vehicle_access/migrations/0004_platetype_access_schedule.py
+!vehicle_access/migrations/0005_platetype_project.py
+!vehicle_access/migrations/0006_platetype_global_project.py
+!vehicle_access/migrations/0007_ensure_platetype_project_nullable.py
+!vehicle_access/migrations/0008_alter_platetype_options.py
 !guest/migrations/0047_guestcar_plate_type.py
 collect_static
 get_static.sh

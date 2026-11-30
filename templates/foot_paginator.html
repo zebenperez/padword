@@ -3,7 +3,7 @@
         <div class="col-2 offset-5 text-end">
             Mostrando {{ items.start_index }} - {{ items.end_index }} de {{ items.paginator.count }} ítems | Ver</div>
         <div class="col-1 select-wrapper">
-            <select class="form-control py-1" id="select-rows">
+            <select class="form-control py-1" id="select-rows" name="rows">
                 <option value="10" {%if rows == 10%}selected{%endif%}>10</option>
                 <option value="25" {%if rows == 25%}selected{%endif%}>25</option>
                 <option value="50" {%if rows == 50%}selected{%endif%}>50</option>
@@ -17,7 +17,7 @@
                         <ul class="pagination">
                             {% if items.has_previous %}
                             <li class="page-item">
-                                <a class="page-link" href="{% url page_url 1 rows %}" aria-label="Previous">
+                                <a class="page-link" href="{% url page_url 1 rows %}{{ pagination_query }}" aria-label="Previous">
                                     <span aria-hidden="true">&laquo;</span>
                                 </a>
                             </li>
@@ -33,13 +33,13 @@
                                 {% if items.number == num %}
                                     <li class="page-item active"><span class="page-link">{{ num }}</span></li>
                                 {% elif num > items.number|add:'-3' and num < items.number|add:'3' %}
-                                    <li class="page-item"><a class="page-link" href="{% url page_url num rows %}">{{ num }}</a></li>
+                                    <li class="page-item"><a class="page-link" href="{% url page_url num rows %}{{ pagination_query }}">{{ num }}</a></li>
                                 {% endif %}
                             {% endfor %}
                             
                             {% if items.has_next %}
                             <li class="page-item">
-                                <a class="page-link" href="{% url page_url items.paginator.num_pages rows %}" aria-label="Next">
+                                <a class="page-link" href="{% url page_url items.paginator.num_pages rows %}{{ pagination_query }}" aria-label="Next">
                                     <span aria-hidden="true">&raquo;</span>
                                 </a>
                             </li>
@@ -58,4 +58,4 @@
         </div>
     </div>
 </tfoot>
-<script>$("#select-rows").change(function(){window.location.href = "{% url page_url items.number %}"+$(this).val();});</script>
+<script>$("#select-rows").change(function(){window.location.href = "{% url page_url items.number %}"+$(this).val()+"{{ pagination_query|escapejs }}";});</script>
