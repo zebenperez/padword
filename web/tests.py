@@ -1,3 +1,84 @@
-from django.test import TestCase
+from unittest.mock import patch
 
-# Create your tests here.
+from django.contrib import messages
+from django.contrib.auth.models import Group, User
+from django.db import IntegrityError
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import Project, ProjectUser
+
+
+class ProjectManagerAdminUserTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        now = timezone.now()
+        cls.project = Project.objects.create(
+            name='Test project', uuid='test-project', created_at=now, expiration=now,
+        )
+        cls.supervisor = User.objects.create_user(username='test-supervisor')
+        cls.supervisor.groups.add(Group.objects.create(name='project_manager_admin'))
+
+    def setUp(self):
+        self.client.force_login(self.supervisor)
+        self.create_url = reverse('projects-manager-admin-project-user-create', args=[self.project.pk])
+        self.users_url = reverse('projects-manager-admin-project-users', args=[self.project.pk])
+
+    def test_creates_user_and_associates_it_with_the_project(self):
+        password = 'Example!Password37'
+        response = self.client.post(self.create_url, {'username': 'new-user', 'password': password}, follow=True)
+
+        self.assertRedirects(response, self.users_url)
+        self.assertContains(response, '<td>new-user</td>', html=True)
+        user = User.objects.get(username='new-user')
+        self.assertTrue(user.check_password(password))
+        self.assertTrue(user.groups.filter(name='projects').exists())
+        self.assertTrue(ProjectUser.objects.filter(project_uuid=self.project.uuid, username=user.username).exists())
+        self.assertEqual(
+            [message.level for message in messages.get_messages(response.wsgi_request)], [messages.SUCCESS],
+        )
+
+        self.client.force_login(user)
+        response = self.client.get(reverse('keycard-number-by-project'))
+        for route in ('guests-by-project', 'locks-by-project2', 'gateways-by-project2', 'keycard-number-by-project'):
+            self.assertContains(response, f'href="{reverse(route)}"')
+        for route in ('bookings-by-project', 'guest-notifications'):
+            self.assertNotContains(response, f'href="{reverse(route)}"')
+
+    def test_retry_associates_an_existing_account_once_and_preserves_its_password(self):
+        password = 'Example!Original74'
+        user = User.objects.create_user(username='existing-user', password=password)
+        data = {'username': user.username, 'password': 'Example!Replacement82', 'account_type': 'api'}
+
+        for _attempt in range(2):
+            response = self.client.post(self.create_url, data)
+            self.assertRedirects(response, self.users_url, fetch_redirect_response=False)
+
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(password))
+        self.assertTrue(user.groups.filter(name='api').exists())
+        memberships = ProjectUser.objects.filter(project_uuid=self.project.uuid, username=user.username)
+        self.assertEqual(memberships.count(), 1)
+        self.assertEqual(memberships.get().menus, 'orders;guests;notifications')
+
+    def test_new_user_requires_a_password(self):
+        response = self.client.post(self.create_url, {'username': 'new-user'})
+
+        self.assertRedirects(response, self.users_url, fetch_redirect_response=False)
+        self.assertFalse(User.objects.filter(username='new-user').exists())
+        self.assertEqual(
+            [message.level for message in messages.get_messages(response.wsgi_request)], [messages.ERROR],
+        )
+
+    def test_failed_membership_rolls_back_the_new_account(self):
+        with patch.object(ProjectUser.objects, 'create', side_effect=IntegrityError), self.assertLogs(
+            'web.project_manager_admin_views', level='ERROR',
+        ):
+            response = self.client.post(self.create_url, {'username': 'new-user', 'password': 'Example!Password37'})
+
+        self.assertRedirects(response, self.users_url, fetch_redirect_response=False)
+        self.assertFalse(User.objects.filter(username='new-user').exists())
+        self.assertEqual(
+            [message.level for message in messages.get_messages(response.wsgi_request)], [messages.ERROR],
+        )

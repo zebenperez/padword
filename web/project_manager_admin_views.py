@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.contrib import messages
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import render, redirect
 from django.urls import reverse
@@ -201,8 +202,9 @@ def project_users(request, project_id):
 
 @group_required('project_manager_admin')
 def project_user_create(request, project_id):
+    users_route = _workspace_route(request, 'project-users')
     if request.method != 'POST':
-        return redirect(_workspace_route(request, 'project-users'), project_id=project_id)
+        return redirect(users_route, project_id=project_id)
 
     project = _supervisor_project(project_id)
     if project is None:
@@ -215,49 +217,54 @@ def project_user_create(request, project_id):
     group_name = 'api' if account_type == 'api' else 'projects'
     if not username:
         messages.error(request, _('Username is required.'))
-        return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
+        return redirect(users_route, project_id=project.id)
 
     user = project_views.User.objects.filter(username=username).first()
-    if user is None:
+    is_new_user = user is None
+    if is_new_user:
         if not password:
             messages.error(request, _('A password is required for a new user.'))
-            return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
+            return redirect(users_route, project_id=project.id)
         candidate = project_views.User(username=username, email=email)
         try:
             validate_password(password, candidate)
         except ValidationError as exc:
             messages.error(request, ' '.join(exc.messages))
-            return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
-        try:
-            user = project_views.User.objects.create_user(
-                username=username, email=email, password=password,
-            )
-        except Exception:
-            logger.exception('Could not create platform user %s', username)
-            messages.error(request, _('The user could not be created.'))
-            return redirect('projects-manager-admin-project-users', project_id=project.id)
-        messages.success(request, _('User created and associated with the project.'))
-    else:
-        # Existing accounts retain their password and can safely be assigned to
-        # an additional project without duplicating the global user record.
-        messages.success(request, _('Existing user associated with the project.'))
+            return redirect(users_route, project_id=project.id)
 
     try:
-        group, _ = project_views.Group.objects.get_or_create(name=group_name)
-        user.groups.add(group)
-        # Legacy ProjectUser has no uniqueness constraint.  Using ``first``
-        # avoids MultipleObjectsReturned when old duplicate rows exist.
-        membership = project_views.ProjectUser.objects.filter(
-            project_uuid=project.uuid, username=user.username,
-        ).first()
-        if membership is None:
-            project_views.ProjectUser.objects.create(
+        with transaction.atomic():
+            if is_new_user:
+                user = project_views.User.objects.create_user(
+                    username=username, email=email, password=password,
+                )
+            else:
+                # Serialize updates to memberships, which have no uniqueness constraint.
+                user = project_views.User.objects.select_for_update().get(pk=user.pk)
+
+            group, _group_created = project_views.Group.objects.get_or_create(name=group_name)
+            user.groups.add(group)
+            memberships = project_views.ProjectUser.objects.filter(
                 project_uuid=project.uuid, username=user.username,
             )
+            if not memberships.exists():
+                menu_defaults = {}
+                if group_name == 'projects' and users_route == 'projects-manager-admin-project-users':
+                    menu_defaults['menus'] = 'guests;locks;gateways;keycard'
+                project_views.ProjectUser.objects.create(
+                    project_uuid=project.uuid, username=user.username, **menu_defaults,
+                )
     except Exception:
         logger.exception(
-            'Could not associate user %s with project %s', username, project.uuid,
+            'Could not save user %s for project %s', username, project.uuid,
         )
-        messages.error(request, _('The user could not be associated with the project.'))
-        return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
-    return redirect(_workspace_route(request, 'project-users'), project_id=project.id)
+        if user is None:
+            messages.error(request, _('The user could not be created.'))
+        else:
+            messages.error(request, _('The user could not be associated with the project.'))
+    else:
+        if is_new_user:
+            messages.success(request, _('User created and associated with the project.'))
+        else:
+            messages.success(request, _('Existing user associated with the project.'))
+    return redirect(users_route, project_id=project.id)

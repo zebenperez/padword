@@ -15,7 +15,7 @@ import json
 import random
 import os
 
-API_URL = "http://queryapi2.winhotelweb.com/"
+API_URL = "https://queryapi2.winhotelweb.com/"
 BOOKINGS_URL = "query/PublicQuery/BookingListQuery"
 SEND_CHARGE_URL = "query/PublicQuery/ExternalChargeInsert"
 
