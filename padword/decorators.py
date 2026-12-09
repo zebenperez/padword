@@ -1,5 +1,6 @@
 from functools import wraps
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from django.urls import resolve
@@ -37,6 +38,16 @@ def ajax_login_required(view):
     def wrapped(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return HttpResponse('Please sign in to save changes.', status=401)
+        return view(request, *args, **kwargs)
+
+    return wrapped
+
+
+def require_cron_updates_enabled(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not getattr(settings, 'CRON_UPDATES_ENABLED', False):
+            return HttpResponse('Schedule changes are temporarily unavailable.', status=503)
         return view(request, *args, **kwargs)
 
     return wrapped

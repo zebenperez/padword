@@ -14,7 +14,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, update_cron, get_int, translate2, get_random_str
-from padword.decorators import group_required, is_project_manager_admin
+from padword.decorators import group_required, is_project_manager_admin, require_cron_updates_enabled
 from guest.models import Regime, ProjectRegime, GuestType, Guest, GuestStripe
 from guest.wristband_models import Wristband, WristbandAccessZone, WristbandAccessZoneTimes, WristbandAccessPoint
 from sensibo.models import ProjectSensiboUser
@@ -1095,6 +1095,7 @@ def project_pos_discount_item_remove(request):
         print (show_exc(e))
     return render(request, "web/projects/project-form-point-of-sales-discounts-item.html", {'item': pos,})
 
+@require_cron_updates_enabled
 @group_required("admins")
 def project_set_avantio_schedule(request):
     try:
@@ -1127,6 +1128,7 @@ def project_set_avantio_schedule(request):
         print (show_exc(e))
         return HttpResponse("Error!")
 
+@require_cron_updates_enabled
 @group_required("admins")
 def project_set_avaibook_schedule(request):
     try:
@@ -1153,6 +1155,7 @@ def project_set_avaibook_schedule(request):
         print (show_exc(e))
         return HttpResponse("Error!")
 
+@require_cron_updates_enabled
 @group_required("admins")
 def project_set_winhotel_schedule(request):
     try:
@@ -1195,6 +1198,7 @@ def project_set_winhotel_schedule(request):
         print (show_exc(e))
         return HttpResponse("Error!")
 
+@require_cron_updates_enabled
 @group_required("admins", "project_admin", "project_manager", "project_integrations")
 def project_set_lock_schedule(request):
     try:
@@ -1224,6 +1228,7 @@ def project_set_lock_schedule(request):
         print (show_exc(e))
         return HttpResponse("Error!")
 
+@require_cron_updates_enabled
 @group_required("admins")
 def project_set_mews_schedule(request):
     try:
@@ -1277,6 +1282,7 @@ def project_set_mews_import_window(request, obj_id):
     return HttpResponse("Saved!")
 
 
+@require_cron_updates_enabled
 @group_required("admins")
 def project_set_cloudbeds_schedule(request):
     try:
@@ -1303,6 +1309,7 @@ def project_set_cloudbeds_schedule(request):
         print (show_exc(e))
         return HttpResponse("Error!")
 
+@require_cron_updates_enabled
 @group_required("admins")
 def project_set_octorate_schedule(request):
     try:
@@ -1330,6 +1337,7 @@ def project_set_octorate_schedule(request):
         return HttpResponse("Error!")
 
 
+@require_cron_updates_enabled
 @group_required("admins")
 def project_set_cars_schedule(request):
     try:

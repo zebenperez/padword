@@ -9,6 +9,8 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from padword.commons import update_cron
+
 from .models import Menu, Project, ProjectUser
 
 
@@ -60,6 +62,32 @@ class DownloadLogTests(SimpleTestCase):
 
                     self.assertEqual(response.status_code, 200)
                     self.assertEqual(b''.join(response.streaming_content), b'test log\n')
+
+
+class CronUpdatesDisabledTests(SimpleTestCase):
+    def test_schedule_routes_are_unavailable(self):
+        routes = (
+            'project-set-avantio-schedule',
+            'project-set-avaibook-schedule',
+            'project-set-winhotel-schedule',
+            'project-set-lock-schedule',
+            'project-set-mews-schedule',
+            'project-set-cloudbeds-schedule',
+            'project-set-octorate-schedule',
+            'project-set-cars-schedule',
+            'wristbands-access-schedule',
+        )
+        for route in routes:
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertEqual(response.status_code, 503)
+
+    @patch('padword.commons.subprocess.run')
+    def test_direct_cron_update_does_not_run_the_script(self, run):
+        with self.assertRaisesRegex(RuntimeError, 'Cron updates are temporarily disabled'):
+            update_cron('12', '0', 'locks_tasks_schedule', 'test-project')
+
+        run.assert_not_called()
 
 
 class ProjectManagerAdminUserTests(TestCase):

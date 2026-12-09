@@ -224,6 +224,9 @@ def get_date_end(date):
     External scripts
 '''
 def update_cron(hour, minute, function, project_uuid):
+    if not getattr(settings, 'CRON_UPDATES_ENABLED', False):
+        raise RuntimeError('Cron updates are temporarily disabled.')
+
     #logger.error("[common-update-cron] --1--")
     #path = os.path.join(settings.BASE_DIR, "padword", "update_cron.sh")
     path = os.path.join(settings.BASE_DIR, "update_cron.sh")

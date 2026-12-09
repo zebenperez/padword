@@ -207,6 +207,9 @@ try:
 except Exception:
     pass
 
+# Suspend schedule changes from Django while the cron updater is being secured.
+CRON_UPDATES_ENABLED = True
+
 # Public base URL used in guest lock access links.  Deployments can override
 # this in local_settings.py without changing the main Padword URL.
 GUEST_LOCKS_URL = globals().get('GUEST_LOCKS_URL', globals().get('MAIN_URL', ''))

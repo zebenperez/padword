@@ -13,7 +13,7 @@ from .wristband_models import WristbandAccess, WristbandAccessPoint, WristbandAc
 from web.models import Project, Waiter
 from padword.commons import show_exc, get_or_none, get_param, reverse_cardkey, get_float, get_int, update_cron
 from padword.commons import get_session, set_session, get_date_ini, get_date_end
-from padword.decorators import group_required
+from padword.decorators import group_required, require_cron_updates_enabled
 from bookings.models import Form, TotemPayment
 from bookings.common_lib import user_in_group
 from connector.models import ProjectStripeUser
@@ -509,6 +509,7 @@ def wristbands_access_export_csv(request):
     except Exception as e:
         return HttpResponse("Error: {}".format(e))
 
+@require_cron_updates_enabled
 @group_required("admins", "projects")
 def wristbands_access_schedule(request):
     try:
