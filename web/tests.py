@@ -3,11 +3,37 @@ from unittest.mock import patch
 from django.contrib import messages
 from django.contrib.auth.models import Group, User
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from .models import Menu, Project, ProjectUser
+
+
+class AutosaveAuthModelTests(SimpleTestCase):
+    routes = (
+        ('get', '/web/autosave_field/'),
+        ('get', '/web/autosave_fields/'),
+        ('get', '/contents/autosave_field/'),
+        ('post', '/contents/autosave_field_post/'),
+        ('get', '/pwa/autosave_field/'),
+    )
+
+    def test_generic_autosave_routes_require_login(self):
+        for method, path in self.routes:
+            with self.subTest(path=path):
+                send = getattr(self.client, method)
+                response = send(path, {'model_name': 'user_remote.PWUser'})
+                self.assertEqual(response.status_code, 401)
+
+    @patch('django.contrib.auth.middleware.get_user', return_value=User(username='editor'))
+    def test_generic_autosave_routes_reject_auth_models(self, _get_user):
+        for method, path in self.routes:
+            send = getattr(self.client, method)
+            for model_name in ('auth.User', 'auth.Group', 'auth.Permission'):
+                with self.subTest(path=path, model_name=model_name):
+                    response = send(path, {'model_name': model_name})
+                    self.assertEqual(response.status_code, 403)
 
 
 class ProjectManagerAdminUserTests(TestCase):

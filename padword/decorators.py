@@ -1,5 +1,6 @@
 from functools import wraps
 
+from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from django.urls import resolve
 from web.models import ProjectUser, Project, Waiter
@@ -29,6 +30,16 @@ def is_project_manager_admin(user):
         user.is_authenticated
         and user.groups.filter(name=PROJECT_MANAGER_ADMIN_GROUP).exists()
     )
+
+
+def ajax_login_required(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return HttpResponse('Please sign in to save changes.', status=401)
+        return view(request, *args, **kwargs)
+
+    return wrapped
 
 
 def group_required(*group_names):

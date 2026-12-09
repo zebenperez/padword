@@ -1,8 +1,8 @@
-from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from padword.commons import get_or_none_str, set_obj_field, show_exc, get_or_none
+from padword.decorators import ajax_login_required
 from .models import Category, Item
 import json, time
 
@@ -10,10 +10,12 @@ import json, time
 #logger = logging.getLogger(__name__)
 
 
-#@login_required
+@ajax_login_required
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
+        if app == "auth":
+            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.GET["model_name"].split(".")[1]
         if model == "category":
             return (category_autosave_field(request))
@@ -52,9 +54,12 @@ def autosave_field(request):
         return render(request, 'simple-error.html', {'msg': str(e)})
 
 @csrf_exempt
+@ajax_login_required
 def autosave_field_post(request):
     try:
         app = request.POST["model_name"].split(".")[0]
+        if app == "auth":
+            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.POST["model_name"].split(".")[1]
         if model == "category":
             return (category_autosave_field(request))

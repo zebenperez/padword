@@ -1,17 +1,18 @@
-from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 from padword.commons import get_or_none_str, set_obj_field, show_exc, create_obj_str
-from padword.decorators import is_project_manager_admin
+from padword.decorators import ajax_login_required, is_project_manager_admin
 
 #import logging
 #logger = logging.getLogger(__name__)
 
 
-#@login_required
+@ajax_login_required
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
+        if app == "auth":
+            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
 
@@ -47,9 +48,12 @@ def autosave_field(request):
         return render(request, 'simple-error-plane.html', {'msg': str(e)})
         return render(request, 'simple-error.html', {'msg': str(e)})
 
+@ajax_login_required
 def autosave_fields(request):
     try:
         app = request.GET["model_name"].split(".")[0]
+        if app == "auth":
+            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"] if "obj_id" in request.GET else ""
 
