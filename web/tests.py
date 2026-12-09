@@ -1,3 +1,5 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib import messages
@@ -34,6 +36,30 @@ class AutosaveAuthModelTests(SimpleTestCase):
                 with self.subTest(path=path, model_name=model_name):
                     response = send(path, {'model_name': model_name})
                     self.assertEqual(response.status_code, 403)
+
+
+class DownloadLogTests(SimpleTestCase):
+    def test_anonymous_user_is_redirected_to_login(self):
+        response = self.client.get(reverse('download-log'), {'name': 'logs.txt'})
+
+        self.assertRedirects(response, reverse('auth_login'), fetch_redirect_response=False)
+
+    @patch('django.contrib.auth.middleware.get_user', return_value=User(username='staff', is_staff=True))
+    def test_staff_user_cannot_download_logs(self, _get_user):
+        response = self.client.get(reverse('download-log'), {'name': 'logs.txt'})
+
+        self.assertEqual(response.status_code, 403)
+
+    @patch('django.contrib.auth.middleware.get_user', return_value=User(username='root', is_superuser=True))
+    def test_superuser_can_download_a_log(self, _get_user):
+        with TemporaryDirectory() as directory, self.settings(BASE_DIR=directory, LOGPATH=directory):
+            for name in ('logs.txt', 'logs.txt.1'):
+                with self.subTest(name=name):
+                    Path(directory, name).write_bytes(b'test log\n')
+                    response = self.client.get(reverse('download-log'), {'name': name})
+
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(b''.join(response.streaming_content), b'test log\n')
 
 
 class ProjectManagerAdminUserTests(TestCase):

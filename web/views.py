@@ -1999,9 +1999,11 @@ def logs(request):
 
 from django.http import FileResponse
 
-@group_required("admins")
+@login_required(login_url='auth_login', redirect_field_name=None)
 def download_log(request):
-    try:    
+    if not request.user.is_superuser:
+        return HttpResponseForbidden('Only Django superusers can download logs.')
+    try:
         name = request.GET["name"]
         if name == "logs.txt": 
             response = FileResponse(open(os.path.join(settings.BASE_DIR, "logs.txt"), "rb"))
