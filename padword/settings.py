@@ -246,6 +246,7 @@ LOGGING = {
             'level': DEBUG_LEVEL,
             'class': 'logging.FileHandler',
             'filename': LOG_FILENAME,
+            'encoding': 'utf-8',
             'formatter': 'verbose',
         },
         'rest_api_console': {
@@ -257,6 +258,7 @@ LOGGING = {
             'level': DEBUG_LEVEL,
             'class': 'logging.FileHandler',
             'filename': LOG_FILENAME,
+            'encoding': 'utf-8',
             'formatter': 'rest_api',
             'filters': ['rest_api_request_ip'],
         },

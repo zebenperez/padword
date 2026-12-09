@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Project, ProjectUser
+from .models import Menu, Project, ProjectUser
 
 
 class ProjectManagerAdminUserTests(TestCase):
@@ -27,6 +27,7 @@ class ProjectManagerAdminUserTests(TestCase):
 
     def test_creates_user_and_associates_it_with_the_project(self):
         password = 'Example!Password37'
+        guests_menu = Menu.objects.create(code='guests', name='Guests', url=reverse('guests-by-project'))
         response = self.client.post(self.create_url, {'username': 'new-user', 'password': password}, follow=True)
 
         self.assertRedirects(response, self.users_url)
@@ -34,7 +35,12 @@ class ProjectManagerAdminUserTests(TestCase):
         user = User.objects.get(username='new-user')
         self.assertTrue(user.check_password(password))
         self.assertTrue(user.groups.filter(name='projects').exists())
-        self.assertTrue(ProjectUser.objects.filter(project_uuid=self.project.uuid, username=user.username).exists())
+        membership = ProjectUser.objects.get(project_uuid=self.project.uuid, username=user.username)
+        self.assertEqual(membership.menus, '')
+        self.assertEqual(list(membership.menus_mod.values_list('menu__code', 'order')), [
+            ('guests', 1), ('locks', 2), ('gateways', 3), ('keycard', 4),
+        ])
+        self.assertEqual(membership.menus_mod.first().menu_id, guests_menu.pk)
         self.assertEqual(
             [message.level for message in messages.get_messages(response.wsgi_request)], [messages.SUCCESS],
         )

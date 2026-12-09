@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils.translation import ugettext_lazy as _
+import json
 import logging
 import secrets
 
@@ -22,6 +23,13 @@ from . import project_manager_views as manager_views
 from . import views as project_views
 
 logger = logging.getLogger(__name__)
+
+PLATFORM_USER_MENUS = (
+    ('guests', 'guests-by-project', 'fa-users', 'Huéspedes', 'Guests'),
+    ('locks', 'locks-by-project2', 'fa-door-closed', 'Cerraduras', 'Locks'),
+    ('gateways', 'gateways-by-project2', 'fa-signal', 'Gateways', 'Gateways'),
+    ('keycard', 'keycard-number-by-project', 'fa-address-card', 'Consultar tarjeta', 'Look up card'),
+)
 
 
 _rooms_access = group_required('project_manager_admin')
@@ -200,6 +208,17 @@ def project_users(request, project_id):
     })
 
 
+def _assign_platform_menus(membership):
+    for order, (code, route, icon, name_es, name_en) in enumerate(PLATFORM_USER_MENUS, start=1):
+        menu = project_views.Menu.objects.filter(code=code, promo=False).first()
+        if menu is None:
+            menu = project_views.Menu.objects.create(
+                code=code, url=reverse(route), ico=icon,
+                name=json.dumps({'ES': name_es, 'EN': name_en}),
+            )
+        membership.menus_mod.create(menu=menu, order=order)
+
+
 @group_required('project_manager_admin')
 def project_user_create(request, project_id):
     users_route = _workspace_route(request, 'project-users')
@@ -242,18 +261,20 @@ def project_user_create(request, project_id):
                 # Serialize updates to memberships, which have no uniqueness constraint.
                 user = project_views.User.objects.select_for_update().get(pk=user.pk)
 
-            group, _group_created = project_views.Group.objects.get_or_create(name=group_name)
+            # Serialize creation of shared menu entries when provisioning this group.
+            group, _group_created = project_views.Group.objects.select_for_update().get_or_create(name=group_name)
             user.groups.add(group)
             memberships = project_views.ProjectUser.objects.filter(
                 project_uuid=project.uuid, username=user.username,
             )
             if not memberships.exists():
-                menu_defaults = {}
-                if group_name == 'projects' and users_route == 'projects-manager-admin-project-users':
-                    menu_defaults['menus'] = 'guests;locks;gateways;keycard'
-                project_views.ProjectUser.objects.create(
+                assign_platform_menus = group_name == 'projects' and users_route == 'projects-manager-admin-project-users'
+                menu_defaults = {'menus': ''} if assign_platform_menus else {}
+                membership = project_views.ProjectUser.objects.create(
                     project_uuid=project.uuid, username=user.username, **menu_defaults,
                 )
+                if assign_platform_menus:
+                    _assign_platform_menus(membership)
     except Exception:
         logger.exception(
             'Could not save user %s for project %s', username, project.uuid,

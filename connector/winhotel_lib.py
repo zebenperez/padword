@@ -379,8 +379,6 @@ class Winhotel:
             _url_request = "{}{}".format(API_URL, SEND_CHARGE_URL)
             _json = self._request_send_charge(dic)
             _json_data = json.dumps(_json)
-            #write_log("--------> WH LIB ENVIO POST")
-            write_log(str(_json))
             return self.__send_request__(_url_request, _json_data).json()
         except Exception as err:
             write_log("--------> WH LIB ERROR: {}".format(err))
