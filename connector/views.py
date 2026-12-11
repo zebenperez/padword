@@ -14,6 +14,7 @@ from padword.commons import show_exc, get_or_none, get_param, get_random_digits,
 from padword.email_lib import send_email
 from padword.decorators import group_required
 from contents.models import ItemInCat
+from web.log_files import archived_log_names
 from web.models import Project, ProjectUser, ProjectAux
 from web.models_lock import Lock, LockRecord
 from guest.models import Guest
@@ -34,7 +35,7 @@ from .paytef_lib import get_config as pay_get_config, get_status as pay_get_stat
 from .zkteco_lib import add_person as zk_add_person
 from .roomraccoon import roomraccoon_get_soap_response, roomraccoon_get_soap_header, roomraccoon_get_soap_body, roomraccoon_parse_soap_reservation, roomraccoon_manage_booking
 
-import json, os, csv, re, threading, logging
+import json, os, csv, threading, logging
 
 
 logger = logging.getLogger("padword.connector.ttlock")
@@ -100,11 +101,7 @@ def avantio_send_link(request, project_uuid, guest_uuid):
 def avantio_log(request):
     f = open(os.path.join(settings.BASE_DIR, "avantio.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*avantio.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('avantio')})
 
 '''
     Avaibook
@@ -165,11 +162,7 @@ def avaibook_get_booking(request):
 def avaibook_log(request):
     f = open(os.path.join(settings.BASE_DIR, "avaibook.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*avaibook.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('avaibook')})
 
 '''
     Winhotel
@@ -413,11 +406,7 @@ def winhotel_send_liq(request, project_uuid, pos_code):
 def winhotel_log(request):
     f = open(os.path.join(settings.BASE_DIR, "winhotel.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*winhotel.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('winhotel')})
 
 #    updated = []
 #    not_updated = []
@@ -505,11 +494,7 @@ def mews_email_template(request, project_uuid, guest_uuid):
 def mews_log(request):
     f = open(os.path.join(settings.BASE_DIR, "mews.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*mews.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('mews')})
 
 
 '''
@@ -612,11 +597,7 @@ def cloudbeds_webhook(request):
 def cloudbeds_log(request):
     f = open(os.path.join(settings.BASE_DIR, "cloudbeds.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*cloudbeds.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('cloudbeds')})
 
 '''
     Octorate
@@ -654,11 +635,7 @@ def octorate_update_token(request):
 def octorate_log(request):
     f = open(os.path.join(settings.BASE_DIR, "octorate.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*octorate.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('octorate')})
 
 
 '''
@@ -875,11 +852,7 @@ def roomraccoon_get_booking(request):
 def roomraccoon_log(request):
     f = open(os.path.join(settings.BASE_DIR, "roomraccoon.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*roomraccoon.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('roomraccoon')})
 
 '''
     ACCESS CONTROL
@@ -979,11 +952,7 @@ def lock_record_callback(request):
 def cron_log(request):
     f = open(os.path.join(settings.BASE_DIR, "cron.log"), "r", encoding='utf-8')
     text = f.read()
-    try:
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*cron.*', f)]
-    except:
-        log_list = []
-    return render(request, 'cron-log.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list})
+    return render(request, 'cron-log.html', {'text': text, 'log_list': archived_log_names('cron')})
 
 @group_required("admins")
 def test_email(request):

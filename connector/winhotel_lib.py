@@ -19,10 +19,6 @@ API_URL = "https://queryapi2.winhotelweb.com/"
 BOOKINGS_URL = "query/PublicQuery/BookingListQuery"
 SEND_CHARGE_URL = "query/PublicQuery/ExternalChargeInsert"
 
-USER = "PADWORD"
-PASSWORD = "Pdwrd-z123"
-USER_ID = "f6806784-68ba-4930-b26e-194fb5b9aa36"
-
 def get_param(dic, key):
     return dic[key] if key in dic else ""
 
@@ -202,9 +198,13 @@ class WinhotelAPIError(Exception):
 
 class Winhotel:
     def __init__(self, source_code, target_code):
-        self.user = USER
-        self.password = PASSWORD
-        self.user_id = USER_ID
+        self.user = getattr(settings, 'WINHOTEL_USER', None)
+        self.password = getattr(settings, 'WINHOTEL_PASSWORD', None)
+        self.user_id = getattr(settings, 'WINHOTEL_USER_ID', None)
+        if not all((self.user, self.password, self.user_id)):
+            raise WinhotelAPIError(
+                'Configure WINHOTEL_USER, WINHOTEL_PASSWORD and WINHOTEL_USER_ID for Winhotel.'
+            )
         self.source_code = source_code
         self.target_code = target_code
  

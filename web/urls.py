@@ -272,6 +272,7 @@ urlpatterns = [
     path('locks/export-pdf/<int:lock_id>/', lock_views.lock_export_pdf, name='lock-export-pdf'),
 
     path('locks/by-project/', lock_views.locks_by_project2, name='locks-by-project2'),
+    path('locks/open-all/by-project/', lock_views.locks_open_all_by_project, name='locks-open-all-by-project'),
     path('locks/row/by-project/', lock_views.lock_row_by_project, name='lock-row-by-project'),
     path('locks/search/by-project/', lock_views.lock_search_by_project, name='lock-search-by-project'),
     path('locks/update-params/by-project/', lock_views.lock_update_params_by_project, name='lock-update-params-by-project'),

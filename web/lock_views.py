@@ -1,15 +1,19 @@
+from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.http import HttpResponse, HttpResponseForbidden
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.utils.translation import ugettext_lazy as _ 
 from django.utils import timezone
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, reverse_cardkey, timestamp_to_date, user_in_group
 from padword.decorators import group_required, is_project_manager_admin
+from .general_opening import queue_general_opening
 from .models import *
 from .models_lock import *
 from .lock_lib import ShLock, get_record_type
-from guest.models import KeyCode, KeyCard, Guest
+from guest.models import BackgroundJob, KeyCode, KeyCard, Guest
 
 import csv, requests, threading
 import time, datetime, pytz
@@ -408,10 +412,33 @@ def locks_by_project2(request):
         context = get_context(request, project, True)
         context["project"] = project
         context["active"] = 'locks'
+        opening = getattr(project, 'projectgeneralopening', None)
+        if opening and opening.show_open_all_button:
+            context['opening_job'] = BackgroundJob.objects.filter(
+                job_type=BackgroundJob.TYPE_GENERAL_OPENING, project_uuid=project.uuid,
+                username=request.user.username,
+            ).first()
         return render(request, "web/locks-by-project/locks.html", context)
     except Exception as e:
         print(e)
         return render(request, "error_exception.html", {'exc':show_exc(e)})
+
+
+@group_required('projects')
+@require_POST
+def locks_open_all_by_project(request):
+    project = get_object_or_404(Project, pk=getattr(request, 'project_id', None))
+    if request.POST.get('project_uuid') != project.uuid:
+        return HttpResponseForbidden(_('El proyecto activo ha cambiado.'))
+    if not ProjectUser.objects.filter(username=request.user.username, project_uuid=project.uuid).exists():
+        return HttpResponseForbidden(_('No tienes acceso a este proyecto.'))
+
+    try:
+        queue_general_opening(project, request.user.username)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    return redirect('locks-by-project2')
+
 
 @group_required("projects")
 def lock_row_by_project(request):

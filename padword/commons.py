@@ -40,6 +40,8 @@ def get_or_none(model, value, field="pk"):
 def get_or_none_str(app_name, model_name, value, field="pk"):
     try:
         model = apps.get_model(app_name, model_name)
+        if not getattr(model, 'allow_generic_edits', True):
+            return None
         obj = model.objects.get(**{field: value})
         return obj
     except Exception as e:
@@ -49,6 +51,8 @@ def get_or_none_str(app_name, model_name, value, field="pk"):
 def create_obj_str(app_name, model_name):
     try:
         model = apps.get_model(app_name, model_name)
+        if not getattr(model, 'allow_generic_edits', True):
+            return None
         obj = model.objects.create()
         return obj
     except Exception as e:

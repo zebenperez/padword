@@ -1,0 +1,35 @@
+{% load i18n %}
+
+<form method="post" action="{% url 'project-details' obj.id 'general-opening' %}" class="p-2">
+    {% csrf_token %}
+    {{ opening_form.non_field_errors }}
+    <div class="mb-3">
+        <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
+            {{ opening_form.show_open_all_button }}
+            <label class="form-check-label text-start" for="{{ opening_form.show_open_all_button.id_for_label }}">
+                {{ opening_form.show_open_all_button.label }}
+            </label>
+        </div>
+        {{ opening_form.show_open_all_button.errors }}
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <label class="form-label" for="{{ opening_form.unlock_interval_seconds.id_for_label }}">
+                {{ opening_form.unlock_interval_seconds.label }}
+            </label>
+            {{ opening_form.unlock_interval_seconds }}
+            {{ opening_form.unlock_interval_seconds.errors }}
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="{{ opening_form.unlock_repetitions.id_for_label }}">
+                {{ opening_form.unlock_repetitions.label }}
+            </label>
+            {{ opening_form.unlock_repetitions }}
+            {{ opening_form.unlock_repetitions.errors }}
+        </div>
+    </div>
+    <p class="form-text mb-3">
+        {% trans "La primera orden se envía al pulsar «Abrir todo» y cuenta en el total. Por ejemplo, 6 órdenes con un intervalo de 20 segundos se envían en los segundos 0, 20, 40, 60, 80 y 100." %}
+    </p>
+    <button class="btn btn-primary" type="submit">{% trans "Guardar configuración" %}</button>
+</form>

@@ -1207,7 +1207,10 @@ class GuestCar(models.Model):
 
 
 class BackgroundJob(models.Model):
+    allow_generic_edits = False
+
     TYPE_CLOSE_BANDS = 'close_bands'
+    TYPE_GENERAL_OPENING = 'general_opening'
 
     STATUS_PENDING = 'pending'
     STATUS_RUNNING = 'running'
@@ -1216,6 +1219,7 @@ class BackgroundJob(models.Model):
 
     JOB_TYPES = (
         (TYPE_CLOSE_BANDS, 'Close bands'),
+        (TYPE_GENERAL_OPENING, 'General opening'),
     )
 
     STATUSES = (

@@ -1,5 +1,8 @@
 *.pyc
 migrations
+!web/migrations/
+web/migrations/*
+!web/migrations/0049_projectgeneralopening.py
 !connector/migrations/
 connector/migrations/*
 !connector/migrations/0060_projectmewsuser_booking_state.py
@@ -26,6 +29,7 @@ vehicle_access/migrations/*.py
 !vehicle_access/migrations/0007_ensure_platetype_project_nullable.py
 !vehicle_access/migrations/0008_alter_platetype_options.py
 !guest/migrations/0047_guestcar_plate_type.py
+!guest/migrations/0048_backgroundjob_general_opening.py
 collect_static
 get_static.sh
 viewlog.sh

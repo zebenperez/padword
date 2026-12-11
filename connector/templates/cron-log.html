@@ -12,12 +12,12 @@
             <div style="padding-left:30px;max-height:200px;overflow:scroll">
                 <ul>
                     {% for item in log_list %}
-                        <li><a href="{% url "download-log" %}?name={{item}}" target="_blank">{{item}}</a></li>
+                        <li><a href="{% url 'download-log' %}?name={{ item|urlencode }}" target="_blank" rel="noopener">{{ item }}</a></li>
                     {% endfor %}
                 </ul>
             </div>
         {% endif %}
         <div class="small tablesorter-headerRow p-3">{% trans 'Schedule logs' %} </div>
-        <div class="log-content">{{text|safe}}</div>
+        <div class="log-content">{{ text|linebreaksbr }}</div>
     </div>
 {% endblock central_content %}

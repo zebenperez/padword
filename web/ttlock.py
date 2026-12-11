@@ -4,6 +4,8 @@ import time
 import urllib
 from .constants import *
 
+UNLOCK_TIMEOUT_SECONDS = 30
+
 def get_date(date):
     try:
         return int(round((date.timestamp() * 1000))) if date != 0 else 0
@@ -29,9 +31,9 @@ class TTLock():
             return False
 
     @classmethod
-    def __send_request__(cls, _url_request,method='GET'):
+    def __send_request__(cls, _url_request,method='GET', timeout=None):
         _headers = {'Content-Type': 'application/x-www-form-urlencoded'}
-        _response = requests.request(method,_url_request, headers=_headers)
+        _response = requests.request(method,_url_request, headers=_headers, timeout=timeout)
         _response.raise_for_status()
         if _response.json().get(ERROR_CODE_FIELD) :
             raise TTlockAPIError(error_code=_response.json().get(ERROR_CODE_FIELD),menssage=_response.json().get(MENSSAGE_FIELD))
@@ -229,7 +231,8 @@ class TTLock():
             lockId,
             TTLock.__get_current_millis__(),
         )
-        return TTLock.__is_erro_code_success__(TTLock.__send_request__(_url_request).json().get(ERROR_CODE_FIELD))
+        response = TTLock.__send_request__(_url_request, timeout=UNLOCK_TIMEOUT_SECONDS)
+        return TTLock.__is_erro_code_success__(response.json().get(ERROR_CODE_FIELD))
 
     #------------------------- SHIDIX --------------------------
     def lock_get_details(self, lockId=None):

@@ -8,6 +8,8 @@
         {% trans "Tipos de matrícula" %}</a> </li>
     <li class="nav-item"> <a class="nav-link {%if current_tab == "locks"%}active{%endif%}" data-bs-toggle="tab" href="#locks">
         {%trans "Locks"%}</a> </li>
+    <li class="nav-item"> <a class="nav-link {% if current_tab == 'general-opening' %}active{% endif %}" data-bs-toggle="tab" href="#general-opening">
+        {% trans "Apertura general" %}</a> </li>
     <li class="nav-item"> <a class="nav-link" data-bs-toggle="tab" href="#sensibo">{% trans "Air conditioner" %}</a></li>
     <li class="nav-item"> <a class="nav-link" data-bs-toggle="tab" href="#integrations">{% trans "Integrations" %}</a></li>
     <li class="nav-item"> <a class="nav-link" data-bs-toggle="tab" href="#pos">{% trans "Point of sales" %}</a></li>
@@ -30,6 +32,10 @@
     {# -------------------------- LOCKS ------------------------#}
     <div class="tab-pane container {%if current_tab == "locks"%}active{%endif%}" id="locks"><div id="div-locks">
         {% include "web/projects/project-form-locks.html" %}</div></div>
+
+    <div class="tab-pane container {% if current_tab == 'general-opening' %}active{% endif %}" id="general-opening">
+        {% include "web/projects/project-form-general-opening.html" %}
+    </div>
 
     {# -------------------------- SENSIBO ------------------------#}
     <div class="tab-pane container {%if current_tab == "sensibo"%}active{%endif%}" id="sensibo"> <div id="div-sensibo">

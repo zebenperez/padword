@@ -13,10 +13,43 @@
 
 <div class="content mt-3">
     <div class="toolbar-content">
-        <h2 class="b-right">{% trans 'Locks' %} (<span id="items-counter">{{items|length}}</span>)</h2>
-        <span class="b-right"><small>{% trans 'Last update:' %} {{items.0.last_update|date:"d-m-Y H:i"}}</small></span>
+        <div class="pe-3 overflow-hidden">
+            <h2>{% trans 'Locks' %} (<span id="items-counter">{{items|length}}</span>)</h2>
+            <div class="small text-secondary">{% trans 'Last update:' %} {{items.0.last_update|date:"d-m-Y H:i"}}</div>
+        </div>
+        {% with opening=project.projectgeneralopening %}
+            {% if opening.show_open_all_button %}
+                <form method="post" action="{% url 'locks-open-all-by-project' %}" class="ms-auto mb-0 flex-shrink-0"
+                      onsubmit="return window.confirm(this.dataset.confirm)"
+                      data-confirm="{% blocktrans with name=project.name rounds=opening.unlock_repetitions interval=opening.unlock_interval_seconds %}¿Confirmas que quieres abrir todas las cerraduras disponibles en {{ name }}? Se harán {{ rounds }} rondas con un intervalo de {{ interval }} segundos.{% endblocktrans %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="project_uuid" value="{{ project.uuid }}">
+                    <button type="submit" class="btn btn-sm text-white text-nowrap"
+                            style="background-color: var(--bs-success); border-color: var(--bs-success);">
+                        {% trans "Abrir todo" %}
+                    </button>
+                </form>
+            {% endif %}
+        {% endwith %}
         {% include "common-modal.html" %}
     </div>
+    {% for message in messages %}
+        <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %} m-2" role="alert">{{ message }}</div>
+    {% endfor %}
+    {% if opening_job.status == 'pending' or opening_job.status == 'running' %}
+        <div class="alert alert-info m-2" role="status">
+            {% trans "Apertura general solicitada." %}
+            <a class="alert-link" href="{% url 'locks-by-project2' %}">{% trans "Actualizar estado" %}</a>
+        </div>
+    {% elif opening_job.status == 'error' %}
+        <div class="alert alert-warning m-2" role="alert">
+            {% trans "La apertura general no pudo completarse." %}
+        </div>
+    {% elif opening_job.status == 'success' %}
+        <div class="alert {% if opening_job.result.failed %}alert-warning{% else %}alert-success{% endif %} m-2" role="status">
+            {% blocktrans with succeeded=opening_job.result.succeeded failed=opening_job.result.failed %}Apertura general terminada. Órdenes confirmadas por TTLock: {{ succeeded }}. Órdenes fallidas: {{ failed }}.{% endblocktrans %}
+        </div>
+    {% endif %}
     <div id="lock-list">{% include "web/locks-by-project/lock-list.html" %}</div>
 </div>
 

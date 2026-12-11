@@ -1,17 +1,22 @@
+from itertools import islice
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import Group, User
 from django.core import serializers
 from django.core.paginator import Paginator
 from django.db.models.deletion import ProtectedError
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 from django.utils.translation import ugettext_lazy as _ 
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt, csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_http_methods, require_POST
 
 from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, update_cron, get_int, translate2, get_random_str
 from padword.decorators import group_required, is_project_manager_admin, require_cron_updates_enabled
@@ -27,6 +32,8 @@ from contents.models import Category, PointOfSale, PointOfSaleCategory, Table, P
 from bookings.models import Form, FormInstance
 from vehicle_access.forms import PlateTypeForm
 from vehicle_access.models import PlateType
+from .forms import ProjectGeneralOpeningForm
+from .log_files import archived_log_names, downloadable_log_path, open_log
 from .models import *
 from .models_lock import Lock
 #from .lock_lib import ShLock
@@ -39,6 +46,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 
 logger = logging.getLogger(__name__)
+log_download_logger = logging.getLogger('padword.log_download')
 
 
 
@@ -545,8 +553,15 @@ def project_form(request):
 
 @group_required("admins")
 def project_details(request, obj_id, current_tab=""):
+    obj = get_object_or_404(Project, pk=obj_id)
     try:
-        obj = get_or_none(Project, obj_id) 
+        opening_settings = ProjectGeneralOpening.objects.filter(project=obj).first()
+        opening_post = request.method == 'POST' and current_tab == 'general-opening'
+        opening_form = ProjectGeneralOpeningForm(request.POST if opening_post else None, instance=opening_settings)
+        if opening_post and opening_form.is_valid():
+            ProjectGeneralOpening.objects.update_or_create(project=obj, defaults=opening_form.cleaned_data)
+            messages.success(request, _('Configuración de apertura general guardada.'))
+            return redirect('project-details', obj_id=obj.id, current_tab=current_tab)
 
         aux = get_or_create_projectaux(obj)
         user_lock = get_or_create_user_lock(obj.uuid)
@@ -604,6 +619,7 @@ def project_details(request, obj_id, current_tab=""):
             'access_zones': access_zones,
             'global_plate_type_list': global_plate_type_list,
             'project_plate_type_list': project_plate_type_list,
+            'opening_form': opening_form,
             'current_tab': current_tab,
             'form': form
         }
@@ -1985,41 +2001,46 @@ def show_utils(request):
 '''
 @group_required("admins")
 def logs(request):
-    current_log = os.path.join(settings.BASE_DIR, "logs.txt")
-    f = open(current_log, "r", encoding='utf-8')
-    size = os.path.getsize(current_log)
-    text = ""
-    if size < 1000:
-        text = f.read()
-    else:
-        i = 0
-        for line in f.readlines():
-            if i > 1000:
-                break
-            text += line 
-            i += 1
-    try:
-        #log_list = os.listdir(settings.LOGPATH)
-        log_list = [f for f in os.listdir(settings.LOGPATH) if re.match(r'.*logs.*', f)]
-    except:
-        log_list = []
-    return render(request, 'logs.html', {'text': text.replace("\n", "<br/>"), 'log_list': log_list, 'current_log': current_log})
+    current_log = os.path.join(settings.BASE_DIR, 'logs.txt')
+    with open(current_log, encoding='utf-8') as log_file:
+        text = ''.join(islice(log_file, 1001))
+    return render(request, 'logs.html', {'text': text, 'log_list': archived_log_names('logs')})
 
-from django.http import FileResponse
 
+@sensitive_post_parameters('password')
+@never_cache
 @login_required(login_url='auth_login', redirect_field_name=None)
+@require_http_methods(['GET', 'POST'])
+@csrf_protect
 def download_log(request):
-    if not request.user.is_superuser:
+    if not request.user.is_active or not request.user.is_superuser:
         return HttpResponseForbidden('Only Django superusers can download logs.')
+
+    name = (request.POST if request.method == 'POST' else request.GET).get('name', '')
+    path = downloadable_log_path(name)
+    password_hash = settings.LOG_DOWNLOAD_PASSWORD_HASH
+    context = {'name': name, 'download_enabled': bool(password_hash)}
+    template = 'web/confirm-log-download.html'
+
+    if not password_hash:
+        return render(request, template, context, status=503)
+    if request.method == 'GET':
+        return render(request, template, context)
+
+    password = request.POST.get('password', '')
+    if not password or len(password) > 1024 or not check_password(password, password_hash):
+        context['error'] = _('Incorrect download password.')
+        return render(request, template, context, status=403)
+
     try:
-        name = request.GET["name"]
-        if name == "logs.txt": 
-            response = FileResponse(open(os.path.join(settings.BASE_DIR, "logs.txt"), "rb"))
-        else:
-            response = FileResponse(open(os.path.join(settings.LOGPATH, name), 'rb'))
-        return response
-    except Exception as e:
-        return render(request, 'error_exception.html', {'exc': show_exc(e)})
+        log_file = open_log(path)
+    except OSError:
+        raise Http404 from None
+
+    log_download_logger.info('Log download authorized for user_id=%s file=%s', request.user.pk, name)
+    response = FileResponse(log_file, as_attachment=True, filename=name)
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 #REMOVE
 @group_required("admins")

@@ -1,0 +1,42 @@
+{% load i18n %}
+{% get_current_language as LANGUAGE_CODE %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'">
+    <title>{% trans 'Confirm log download' %} · Padword</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 2rem 1rem; background: #f3f6f8; color: #143e53; font: 1rem/1.5 system-ui, sans-serif; }
+        main { max-width: 28rem; margin: 3rem auto; padding: 1.5rem; border: 1px solid #d5dfe5; border-radius: .75rem; background: white; }
+        h1 { margin: 0; font-size: 1.4rem; }
+        p { overflow-wrap: anywhere; }
+        label { display: block; font-weight: 600; }
+        input, button { margin-top: .5rem; padding: .6rem .75rem; border-radius: .35rem; font: inherit; }
+        input { width: 100%; border: 1px solid #697e8a; }
+        button { margin-top: 1rem; border: 0; background: #143e53; color: white; cursor: pointer; }
+        [role="alert"] { color: #a12020; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>{% trans 'Confirm log download' %}</h1>
+        <p>{{ name }}</p>
+        {% if download_enabled %}
+            {% if error %}<p role="alert" id="download-error">{{ error }}</p>{% endif %}
+            <form method="post" action="{% url 'download-log' %}">
+                {% csrf_token %}
+                <input type="hidden" name="name" value="{{ name }}">
+                <label for="download-password">{% trans 'Log download password' %}</label>
+                <input type="password" name="password" id="download-password" autocomplete="off" required maxlength="1024" {% if error %}aria-describedby="download-error"{% endif %}>
+                <button type="submit">{% trans 'Download log' %}</button>
+            </form>
+        {% else %}
+            <p role="alert">{% trans 'Log downloads are disabled until a download password is configured.' %}</p>
+        {% endif %}
+        <p><a href="{% url 'logs' %}">{% trans 'Back to logs' %}</a></p>
+    </main>
+</body>
+</html>

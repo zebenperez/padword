@@ -197,6 +197,9 @@ SPECTACULAR_SETTINGS = {
 PADWORD_INTEGRATIONS_PROVISION_URL = os.environ.get('PADWORD_INTEGRATIONS_PROVISION_URL', '')
 PADWORD_INTEGRATIONS_SHARED_SECRET = os.environ.get('PADWORD_INTEGRATIONS_SHARED_SECRET', '')
 
+# Store a Django password hash for the separate log download password.
+LOG_DOWNLOAD_PASSWORD_HASH = os.environ.get('LOG_DOWNLOAD_PASSWORD_HASH', '')
+
 try:
     from .local_settings import *
 except Exception:

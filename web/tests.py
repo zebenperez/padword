@@ -3,9 +3,10 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib import messages
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group, User
 from django.db import IntegrityError
-from django.test import SimpleTestCase, TestCase
+from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -41,27 +42,99 @@ class AutosaveAuthModelTests(SimpleTestCase):
 
 
 class DownloadLogTests(SimpleTestCase):
-    def test_anonymous_user_is_redirected_to_login(self):
-        response = self.client.get(reverse('download-log'), {'name': 'logs.txt'})
+    password = 'Test-only log download password'
 
-        self.assertRedirects(response, reverse('auth_login'), fetch_redirect_response=False)
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.base_path = Path(directory.name)
+        self.archive_path = self.base_path / 'archive'
+        self.archive_path.mkdir()
+        (self.base_path / 'logs.txt').write_bytes(b'current log\n')
+        (self.archive_path / 'logs.txt.1').write_bytes(b'rotated log\n')
+        (self.archive_path / 'cron2.log.gz').write_bytes(b'cron log\n')
+        configuration = self.settings(
+            BASE_DIR=self.base_path,
+            LOGPATH=self.archive_path,
+            LOG_DOWNLOAD_PASSWORD_HASH=make_password(self.password),
+        )
+        configuration.enable()
+        self.addCleanup(configuration.disable)
+        self.url = reverse('download-log')
+
+    def test_anonymous_user_is_redirected_to_login(self):
+        for request in (self.client.get, self.client.post):
+            response = request(self.url, {'name': 'logs.txt'})
+            self.assertRedirects(response, reverse('auth_login'), fetch_redirect_response=False)
 
     @patch('django.contrib.auth.middleware.get_user', return_value=User(username='staff', is_staff=True))
     def test_staff_user_cannot_download_logs(self, _get_user):
-        response = self.client.get(reverse('download-log'), {'name': 'logs.txt'})
-
-        self.assertEqual(response.status_code, 403)
+        for request in (self.client.get, self.client.post):
+            response = request(self.url, {'name': 'logs.txt', 'password': self.password})
+            self.assertEqual(response.status_code, 403)
 
     @patch('django.contrib.auth.middleware.get_user', return_value=User(username='root', is_superuser=True))
-    def test_superuser_can_download_a_log(self, _get_user):
-        with TemporaryDirectory() as directory, self.settings(BASE_DIR=directory, LOGPATH=directory):
-            for name in ('logs.txt', 'logs.txt.1'):
-                with self.subTest(name=name):
-                    Path(directory, name).write_bytes(b'test log\n')
-                    response = self.client.get(reverse('download-log'), {'name': name})
+    def test_get_only_renders_the_confirmation_form(self, _get_user):
+        response = self.client.get(self.url, {'name': 'logs.txt', 'password': self.password})
 
-                    self.assertEqual(response.status_code, 200)
-                    self.assertEqual(b''.join(response.streaming_content), b'test log\n')
+        self.assertContains(response, 'type="password"')
+        self.assertFalse(response.streaming)
+        self.assertNotContains(response, 'current log')
+        self.assertIn('no-store', response['Cache-Control'])
+
+    @patch('django.contrib.auth.middleware.get_user', return_value=User(username='root', is_superuser=True))
+    def test_superuser_can_download_current_and_archived_logs(self, _get_user):
+        client = Client(enforce_csrf_checks=True)
+        client.get(self.url, {'name': 'logs.txt'}, secure=True)
+        for name, contents in (
+            ('logs.txt', b'current log\n'),
+            ('logs.txt.1', b'rotated log\n'),
+            ('cron2.log.gz', b'cron log\n'),
+        ):
+            with self.subTest(name=name):
+                with self.assertLogs('padword.log_download', level='INFO') as audit:
+                    response = client.post(self.url, {
+                        'name': name,
+                        'password': self.password,
+                        'csrfmiddlewaretoken': client.cookies['csrftoken'].value,
+                    }, secure=True, HTTP_REFERER=f'https://testserver{self.url}')
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response['Content-Disposition'], f'attachment; filename="{name}"')
+                self.assertIn('no-store', response['Cache-Control'])
+                self.assertEqual(b''.join(response.streaming_content), contents)
+                self.assertIn(f'file={name}', audit.output[0])
+
+    @patch('django.contrib.auth.middleware.get_user', return_value=User(username='root', is_superuser=True))
+    def test_post_requires_password_and_csrf_token(self, _get_user):
+        for password in ('', 'incorrect'):
+            response = self.client.post(self.url, {'name': 'logs.txt', 'password': password})
+            self.assertEqual(response.status_code, 403)
+            self.assertFalse(response.streaming)
+
+        client = Client(enforce_csrf_checks=True)
+        client.get(self.url, {'name': 'logs.txt'})
+        response = client.post(self.url, {'name': 'logs.txt', 'password': self.password})
+        self.assertTemplateUsed(response, 'csrf_error.html')
+        self.assertFalse(response.streaming)
+
+    @patch('django.contrib.auth.middleware.get_user', return_value=User(username='root', is_superuser=True))
+    def test_downloads_are_disabled_without_a_configured_password(self, _get_user):
+        with self.settings(LOG_DOWNLOAD_PASSWORD_HASH=''):
+            response = self.client.post(self.url, {'name': 'logs.txt', 'password': self.password})
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(response.streaming)
+
+    @patch('django.contrib.auth.middleware.get_user', return_value=User(username='root', is_superuser=True))
+    def test_only_allowlisted_regular_log_files_can_be_downloaded(self, _get_user):
+        unrelated = self.archive_path / 'other.txt'
+        unrelated.write_bytes(b'not a log\n')
+        (self.archive_path / 'logs.txt.2').symlink_to(unrelated)
+        for name in ('other.txt', 'logs.txt.2', '../logs.txt', str(self.base_path / 'logs.txt')):
+            with self.subTest(name=name):
+                response = self.client.post(self.url, {'name': name, 'password': self.password})
+                self.assertEqual(response.status_code, 404)
+                self.assertFalse(response.streaming)
 
 
 class CronUpdatesDisabledTests(SimpleTestCase):

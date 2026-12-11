@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User, Group
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.utils.translation import ugettext as _
 
 from padword.commons import show_exc, get_int, new_ui_slug, date_to_utc, date_to_local
@@ -283,6 +284,19 @@ class ProjectAux(models.Model):
 
     class Meta:
         verbose_name = _('Project Aux')
+
+
+class ProjectGeneralOpening(models.Model):
+    allow_generic_edits = False
+
+    project = models.OneToOneField(Project, on_delete=models.CASCADE)
+    show_open_all_button = models.BooleanField(_('Mostrar el botón «Abrir todo»'), default=False)
+    unlock_interval_seconds = models.PositiveIntegerField(
+        _('Intervalo entre órdenes (segundos)'), default=20, validators=[MinValueValidator(1)],
+    )
+    unlock_repetitions = models.PositiveIntegerField(
+        _('Número total de órdenes de apertura'), default=1, validators=[MinValueValidator(1)],
+    )
 
 
 class IntegrationProjectLink(models.Model):
