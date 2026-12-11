@@ -1,6 +1,6 @@
 from django.contrib.auth.decorators import login_required
 from django.core import serializers
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
 from django.utils.translation import ugettext_lazy as _ 
 from django.views.decorators.csrf import csrf_exempt
@@ -9,6 +9,7 @@ from django.conf import settings
 from padword.commons import show_exc, get_or_none, get_param, get_random_str, new_ui_slug, translate, reverse_cardkey
 from padword.commons import get_session, set_session
 from padword.decorators import group_required
+from padword.project_access import authorized_projects, object_or_404, project_object_or_404
 from .models import *
 from .models_lock import *
 
@@ -164,8 +165,8 @@ def get_date(dic, key_date, key_time, offset=""):
 
 @group_required("admins", "projects")
 def room_lock_details(request):
+    lock = project_object_or_404(Lock, request.GET.get('obj_id'), authorized_projects(request.user))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         now = datetime.now()
         return render(request, "web/rooms/lock-details.html", {'obj': lock, 'ini_date': now, 'end_date': now+timedelta(days=7)})
     except Exception as e:
@@ -178,8 +179,8 @@ def room_lock_list(request):
 
 @group_required("admins", "projects")
 def room_lock_add_card(request):
+    lock = project_object_or_404(Lock, request.POST.get('lock_id'), authorized_projects(request.user))
     try:
-        lock = get_or_none(Lock, request.POST["lock_id"])
         code = reverse_cardkey(get_param(request.POST, "code"))
         name = get_param(request.POST, "name")
         ini_date = get_date(request.POST, "ini_date", "ini_time")
@@ -205,8 +206,8 @@ def room_lock_add_card(request):
 
 @group_required("admins", "projects")
 def room_lock_remove_card(request):
+    lock = project_object_or_404(Lock, request.GET.get('obj_id'), authorized_projects(request.user))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         card_id = request.GET["card_id"]
         card = get_param(request.GET, "card")
 
@@ -218,8 +219,8 @@ def room_lock_remove_card(request):
 
 @group_required("admins", "projects")
 def room_lock_add_code(request):
+    lock = project_object_or_404(Lock, request.POST.get('lock_id'), authorized_projects(request.user))
     try:
-        lock = get_or_none(Lock, request.POST["lock_id"])
         code = get_param(request.POST, "code")
         name = get_param(request.POST, "name")
         ini_date = get_date(request.POST, "ini_date", "ini_time")
@@ -250,8 +251,8 @@ def room_lock_add_code(request):
 
 @group_required("admins", "projects")
 def room_lock_remove_code(request):
+    lock = project_object_or_404(Lock, request.GET.get('obj_id'), authorized_projects(request.user))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         code_id = request.GET["code_id"]
         code = get_param(request.GET, "code")
 
@@ -263,8 +264,8 @@ def room_lock_remove_code(request):
 
 @group_required("admins", "projects")
 def room_lock_add_ekey(request):
+    lock = project_object_or_404(Lock, request.POST.get('lock_id'), authorized_projects(request.user))
     try:
-        lock = get_or_none(Lock, request.POST["lock_id"])
         prefix = get_param(request.POST, "prefix")
         username = get_param(request.POST, "username")
         key_name = get_param(request.POST, "key_name")
@@ -296,11 +297,12 @@ def room_lock_add_ekey(request):
 
 @group_required("admins", "projects")
 def room_lock_remove_ekey(request):
+    lockEkey = object_or_404(LockEkey, request.GET.get('obj_id'))
+    lock = lockEkey.lock
+    if lock is None or not authorized_projects(request.user).filter(uuid=lock.project_uuid).exists():
+        raise Http404
     try:
-        lockEkey = get_or_none(LockEkey, request.GET["obj_id"])
-        lock = lockEkey.lock
-
-        errcode = lockEkey.lock.remove_ekey(lockEkey.ekey_id)
+        errcode = lock.remove_ekey(lockEkey.ekey_id)
         msg = errcode if "Error" in str(errcode) else ""
         lockEkey.delete()
 

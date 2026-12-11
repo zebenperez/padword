@@ -89,7 +89,7 @@
                 <label class="label">{% trans "Cada cuantas hora se realiza la importación" %}
                     <br/>{% trans "(P.E.: si el valor es '1' se importaría cada hora)" %}:</label>
                 <input type="text" class="form-control input ark_change mews-cron mews-hour" id="hour" name="hour" 
-                    value="{{user_mews.hour}}" title="{{user_mews.hour}}" data-url="{% url "project-set-mews-schedule" %}" 
+                    value="{{user_mews.hour}}" title="{{user_mews.hour}}" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{% url "project-set-mews-schedule" %}"
                     data-target="mews-notif" data-obj_id="{{user_mews.id}}" data-field="hour"/> <span id="hour__msg"></span>	
             </div>
             {%comment%}
@@ -97,7 +97,7 @@
                 <label class="label">{% trans "Minutos a los que se realiza la importación" %}
                     <br/> {% trans "(P.E.: si el valor es '30' se importaría a la hora indicada en el minuto 30)" %}:</label>
                 <input type="text" class="form-control input ark_change mews-cron" id="minute" name="minute" 
-                    value="{{user_mews.minute}}" title="{{user_mews.minute}}" data-url="{% url "project-set-mews-schedule" %}" 
+                    value="{{user_mews.minute}}" title="{{user_mews.minute}}" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{% url "project-set-mews-schedule" %}"
                     data-target="mews-notif" data-obj_id="{{user_mews.id}}" data-field="minute"/> 
                 <span id="minute__msg"></span>	
             </div>

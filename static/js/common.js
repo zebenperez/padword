@@ -183,26 +183,6 @@ function ajaxPostAutosave(url, datas, target)
 };
 
 
-function ajaxGetRemove(url, datas, target)
-{
-    $.ajax({
-        url : url,
-        type : 'GET',
-        data : datas,
-        cache : false,
-        dataType : 'html',
-        beforeSend : function(){},
-        success : function(data){
-            if(data != "")
-                $('#'+target).html(data);
-            else
-                $('#'+target).remove();
-        },
-        error : function(e){alert("Error: "+e.responseText);},
-        complete : function(){}
-    }); 
-};
-
 function autoSearch(obj, num_rows=0)
 {
     url = obj.data("url");
@@ -602,9 +582,14 @@ $(document).ready(()=>{
             var datas = {'value': value};
             var args = obj.data();
             for(var i in args)
-                if (i != "url")
+                if (i != "url" && i != "method" && i != "csrfToken")
                     datas[i] = args[i]
-            ajaxGet(url, datas, target, target_modal);
+            if (obj.data("method") == "post") {
+                datas["csrfmiddlewaretoken"] = obj.data("csrf-token");
+                ajaxPost(url, datas, target, target_modal);
+            } else {
+                ajaxGet(url, datas, target, target_modal);
+            }
 
             if (obj.data("clear"))
                 clearHtml($("#" + obj.data("clear")));
@@ -802,18 +787,29 @@ $(document).ready(()=>{
     });
 
     $("body").on("click", ".autoremove", function(e){
-        if (confirm("Esta seguro/a de que desea borrar el elemento?"))
-        {
-            model_name = $(this).data("model-name");
-            obj_id = $(this).data("obj-id");
-            url = $(this).data("url");
-            target = $(this).data("target");
-            datas = {'model_name': model_name, 'obj_id': obj_id};
-            ajaxGetRemove(url, datas, target);
-            if ($(this).data("hide"))
-                $("#" + $(this).data("hide")).hide();
-            e.preventDefault();
-        }
+        e.preventDefault();
+        const button = $(this);
+        if (!confirm(button.data("confirm") || "¿Quiere borrar este elemento?")) return;
+
+        const showError = function() { alert("No se pudo borrar el elemento."); };
+        $.ajax({
+            url: button.data("url"),
+            type: 'POST',
+            data: {
+                model_name: button.data("model-name"),
+                obj_id: button.data("obj-id"),
+                csrfmiddlewaretoken: button.data("csrf-token")
+            },
+            success: function(data, textStatus, response) {
+                if (response.status !== 204) {
+                    showError();
+                    return;
+                }
+                $(document.getElementById(button.data("target"))).remove();
+                if (button.data("hide")) $(document.getElementById(button.data("hide"))).hide();
+            },
+            error: showError
+        });
     });
 
     $("body").on("change", ".upload", function(e){

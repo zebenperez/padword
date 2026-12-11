@@ -1,6 +1,7 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
 from django.urls import include, path
+from . import auto_delete
 from . import views, auto_views, room_views, card_views, lock_views, lock_user_views, lock_group_views 
 from . import gateway_views, ekey_views, box_views, lock_cron_views, project_admin_views, project_lock_views, project_manager_views, project_integrations_views, project_integrations_lock_views
 from . import project_subadmin_views, project_satadmin_views, project_manager_admin_views
@@ -442,5 +443,5 @@ urlpatterns = [
     #---------------------- AUTO -----------------------
     path('autosave_field/', auto_views.autosave_field, name='autosave_field'),
     path('autosave_fields/', auto_views.autosave_fields, name='autosave_fields'),
-    path('autoremove_obj/', auto_views.autoremove_obj, name='autoremove_obj'),
+    path('autoremove_obj/', auto_delete.autoremove_obj, name='autoremove_obj'),
 ]

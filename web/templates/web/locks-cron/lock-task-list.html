@@ -15,7 +15,7 @@
     </thead>
     <tbody>
         {% for task in tasks %}
-            <tr class="small" id="task_{{item.id}}">
+            <tr class="small" id="task_{{task.id}}">
                 <td width="10%"> {{task.task}} </td>
                 <td class="word-break" width="35%"> {{task.lock_list_html}} </td>
                 <td width="35%"> {{task.params}} </td>
@@ -26,7 +26,7 @@
                         data-confirm="{% trans "Are you sure to run this task?" %}"> <i class="fas fa-chevron-right"></i></a>
                     {%endcomment%}
                     <a class="btn btn-sm autoremove" title="{%trans "Remove task"%}" data-model-name="web.lockcron" data-obj-id="{{task.id}}" 
-                        data-url="{% url "autoremove_obj" %}" data-target="task_{{item.id}}" 
+                        data-url="{% url "autoremove_obj" %}" data-csrf-token="{{ csrf_token }}" data-target="task_{{task.id}}"
                         data-confirm="{%trans "Are you sure to remove this element?"%}"> <i class="fas fa-trash"></i></a>
                 </td>
             </tr>

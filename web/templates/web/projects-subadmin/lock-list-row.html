@@ -14,7 +14,7 @@
 <td>{%if item.default%}<i class="fas fa-check"></i>{%else%}<i class="fas fa-times"></i>{%endif%}</td>
 <td class="text-end">
     <div class="popup"> <span class="popuptext" id="lock-msg-{{item.id}}"></span> 
-        <a class="me-1 btn btn-xs ark" data-url="{% url "locks-open" %}" data-obj_id="{{item.id}}"
+        <a class="me-1 btn btn-xs ark" data-url="{% url "locks-open" %}" data-method="post" data-csrf-token="{{ csrf_token }}" data-obj_id="{{item.id}}"
             data-target="lock-msg-{{item.id}}" title="{% trans "Open lock" %}" data-show="lock-msg-{{item.id}}">
             <img src="/static/img/door-open.png" width="10%"></a>
     </div>

@@ -42,7 +42,7 @@
             onchange="$('#btn-time').data('time', $(this).val())"/>
     </div>
     <div class="col-1">
-        <a id="btn-time" class="btn btn-sm ark lock-schedule-save" data-url="{%url "project-set-lock-schedule"%}" data-target="" data-time=""
+        <a id="btn-time" class="btn btn-sm ark lock-schedule-save" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{%url "project-set-lock-schedule"%}" data-target="" data-time=""
             data-obj_id="{{user_lock.id}}" data-project_uuid="{{obj.uuid}}"> <i class="fas fa-chevron-right"></i></a>
     </div>
     <div class="col-3">

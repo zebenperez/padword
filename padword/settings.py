@@ -10,8 +10,10 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
-from pathlib import Path
 import os
+from pathlib import Path
+
+from .cron_jobs import read_cron_jobs
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -200,18 +202,30 @@ PADWORD_INTEGRATIONS_SHARED_SECRET = os.environ.get('PADWORD_INTEGRATIONS_SHARED
 # Store a Django password hash for the separate log download password.
 LOG_DOWNLOAD_PASSWORD_HASH = os.environ.get('LOG_DOWNLOAD_PASSWORD_HASH', '')
 
+# Use a separate, random master secret for each deployment with Cloudbeds webhooks.
+CLOUDBEDS_WEBHOOK_SECRET = ''
+CLOUDBEDS_CLIENT_ID = ''
+
 try:
     from .local_settings import *
 except Exception:
     pass
 
+CLOUDBEDS_WEBHOOK_SECRET = os.environ.get('CLOUDBEDS_WEBHOOK_SECRET', CLOUDBEDS_WEBHOOK_SECRET)
+CLOUDBEDS_CLIENT_ID = os.environ.get('CLOUDBEDS_CLIENT_ID', CLOUDBEDS_CLIENT_ID)
+
 try:
-    from .cron_settings import *
-except Exception:
+    with open(os.path.join(BASE_DIR, 'padword', 'cron_settings.py'), 'rb') as cron_settings_file:
+        CRONJOBS = read_cron_jobs(cron_settings_file.read())
+except FileNotFoundError:
     pass
 
-# Suspend schedule changes from Django while the cron updater is being secured.
-CRON_UPDATES_ENABLED = True
+# Deployments can opt in via local_settings.py. An explicit environment value wins.
+_cron_updates_env = os.environ.get('PADWORD_CRON_UPDATES_ENABLED')
+if _cron_updates_env is None:
+    CRON_UPDATES_ENABLED = globals().get('CRON_UPDATES_ENABLED', False) is True
+else:
+    CRON_UPDATES_ENABLED = _cron_updates_env == '1'
 
 # Public base URL used in guest lock access links.  Deployments can override
 # this in local_settings.py without changing the main Padword URL.

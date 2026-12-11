@@ -25,7 +25,7 @@
                 <a class="me-1 btn btn-xs ark" data-url="{% url "company-form" %}" data-target-modal="common-modal" 
                     data-obj_id="{{item.id}}"><i class="fas fa-edit"></i></a>  
                 {% if not request.user|in_group:'project_manager_admin' and not request.user|in_group:'manager_admin' %}
-                    <a class="btn btn-sm autoremove" data-model-name="web.company" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}"
+                    <a class="btn btn-sm autoremove" data-model-name="web.company" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" data-csrf-token="{{ csrf_token }}"
                         data-target="row_{{item.id}}" data-confirm="{%trans "Are you sure to remove this element?"%}"><i class="fas fa-trash"></i></a>
                 {% endif %}
             </td>

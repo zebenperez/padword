@@ -72,7 +72,7 @@
                 <label class="label">{% trans "Cada cuantos minutos se realiza la importación" %}
                     <br/> {% trans "(P.E.: si el valor es '30' se importaría cada 30 minutos)" %}:</label>
                 <input type="text" class="form-control input ark_change" id="minute" name="minute" 
-                    value="{{user_cars.minute}}" title="{{user_cars.minute}}" data-url="{% url "project-set-cars-schedule" %}" 
+                    value="{{user_cars.minute}}" title="{{user_cars.minute}}" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{% url "project-set-cars-schedule" %}"
                     data-target="div-notification" data-obj_id="{{user_cars.id}}" data-field="minute"/> 
                 <span id="minute__msg"></span>	
             </div>

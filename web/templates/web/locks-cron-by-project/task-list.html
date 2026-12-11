@@ -25,7 +25,7 @@
                             data-confirm="{% trans "Are you sure to run this task?" %}"> <i class="fas fa-chevron-right"></i></a>
                         {%endcomment%}
                         <a class="btn btn-sm autoremove" title="{%trans "Remove task"%}" data-model-name="web.lockcron" 
-                            data-obj-id="{{task.id}}" data-url="{% url "autoremove_obj" %}" data-target="task_{{task.id}}" 
+                            data-obj-id="{{task.id}}" data-url="{% url "autoremove_obj" %}" data-csrf-token="{{ csrf_token }}" data-target="task_{{task.id}}"
                             data-confirm="{%trans "Are you sure to remove this element?"%}"> <i class="fas fa-trash"></i></a>
                     </td>
                 </tr>

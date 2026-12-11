@@ -29,7 +29,7 @@
             data-obj_id="{{item.id}}"> <i class="fas fa-eye"></i></a> 
         {% if request.user|in_group:'admins' %}
             <a class="btn btn-sm autoremove" data-model-name="bookings.forminstance" data-obj-id="{{item.id}}" 
-                data-url="{% url "autoremove_obj" %}" data-target="row_{{item.id}}" title="{%trans "Remove"%}" 
+                data-url="{% url "autoremove_obj" %}" data-csrf-token="{{ csrf_token }}" data-target="row_{{item.id}}" title="{%trans "Remove"%}"
                 data-confirm="{% trans "Are you sure to remove this element?" %}"> <i class="fas fa-trash"></i></a>
         {% endif %}
     </div>

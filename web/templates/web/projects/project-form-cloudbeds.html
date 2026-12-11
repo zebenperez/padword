@@ -14,7 +14,8 @@
         <div class="row">
             <div class="col-3">
                 <div class="form-check form-switch">
-                    <button class="btn btn-info ark" data-url="{% url "project-set-cloudbeds-webhooks" %}" 
+                    <button class="btn btn-info ark" data-url="{% url "project-set-cloudbeds-webhooks" %}"
+                        data-method="post" data-csrf-token="{{ csrf_token }}"
                         data-target-modal="common-modal" data-obj_id="{{user_cloudbeds.id}}">{%trans "Realizar conexión"%}</button>
                 </div>
             </div>
@@ -26,7 +27,8 @@
             </div>
             <div class="col-2">
                 <div class="form-check form-switch">
-                    <button class="btn btn-info ark" data-url="{% url "project-remove-cloudbeds-webhooks" %}" 
+                    <button class="btn btn-info ark" data-url="{% url "project-remove-cloudbeds-webhooks" %}"
+                        data-method="post" data-csrf-token="{{ csrf_token }}"
                         data-target-modal="common-modal" data-obj_id="{{user_cloudbeds.id}}">
                         {%trans "Borrar webhooks"%}</button>
                 </div>
@@ -68,7 +70,7 @@
                 <label class="label">{% trans "Cada cuantas hora se realiza la importación" %}
                     <br/>{% trans "(P.E.: si el valor es '1' se importaría cada hora)" %}:</label>
                 <input type="text" class="form-control input ark_change cloudbeds-cron cloudbeds-hour" id="hour" name="hour" 
-                    value="{{user_cloudbeds.hour}}" title="{{user_cloudbeds.hour}}" data-url="{%url "project-set-cloudbeds-schedule"%}"
+                    value="{{user_cloudbeds.hour}}" title="{{user_cloudbeds.hour}}" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{%url "project-set-cloudbeds-schedule"%}"
                     data-target="cloudbeds-notif" data-obj_id="{{user_cloudbeds.id}}" data-field="hour"/> <span id="hour__msg"></span>
             </div>
         </div>

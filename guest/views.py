@@ -1,10 +1,11 @@
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.core import serializers
 from django.core.paginator import Paginator
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.utils.translation import ugettext_lazy as _ 
 from django.db.models import Q
+from django.views.decorators.http import require_POST
 import datetime, csv
 
 from .models import *
@@ -14,12 +15,31 @@ from web.lock_lib import ShLock
 from padword.commons import show_exc, get_or_none, get_float, new_ui_slug, translate, user_in_group, get_param, reverse_cardkey
 from padword.commons import get_session, set_session, get_int, get_today_ini, get_today_end
 from padword.decorators import group_required
+from padword.project_access import active_project, authorized_projects, object_or_404, project_object_or_404
 from bookings.models import GuestUser
-from connector.models import ProjectStripeUser, ProjectCarUser
+from connector.models import ProjectCarUser
 from vehicle_access.models import PlateType
 import web.models as webmod 
 
 ITEMS_PER_PAGE=5
+
+
+def _authorized_guest(request, guest_id):
+    return project_object_or_404(Guest, guest_id, authorized_projects(request.user), 'project_id')
+
+
+def _guest_related_object(request, model, pk):
+    obj = object_or_404(model, pk)
+    if obj.guest_id is None or not authorized_projects(request.user).filter(uuid=obj.guest.project_id).exists():
+        raise Http404
+    return obj
+
+
+def _check_guest_lock_credentials(guest):
+    lock_ids = set(guest.keycodes.exclude(lock_id=None).values_list('lock_id', flat=True))
+    lock_ids.update(guest.keycards.exclude(lock_id=None).values_list('lock_id', flat=True))
+    if lock_ids and Lock.objects.filter(pk__in=lock_ids, project_uuid=guest.project_id).count() != len(lock_ids):
+        raise Http404
 
 
 @group_required("admins")
@@ -58,7 +78,7 @@ def index(request):
 #    return items[ini:end], items.count()
 #    #return Guest.objects.filter(full_query) if len(full_query) > 0 else Guest.objects.all()
 
-def get_guest_items(request, deleted=""):
+def get_guest_items(request, deleted="", *, project=None):
     filters_to_search = ["name__icontains", "surname__icontains", "email__icontains", "mobile__icontains"]
     search_value = request.session["gs_name"] if "gs_name" in request.session else ""
     room_value = request.session["gs_room"] if "gs_room" in request.session else ""
@@ -68,7 +88,7 @@ def get_guest_items(request, deleted=""):
     end_date = request.session["gs_end_date"] if "gs_end_date" in request.session else ""
     ini_date_end = request.session["gs_ini_date_end"] if "gs_ini_date_end" in request.session else ""
     end_date_end = request.session["gs_end_date_end"] if "gs_end_date_end" in request.session else ""
-    project_uuid = request.session["gs_project"] if "gs_project" in request.session else ""
+    project_uuid = project.uuid if project is not None else request.session.get("gs_project", "")
 
     ini_date = f'{ini_date} 00:00:00' if ini_date != "" else ""
     end_date = f'{end_date} 23:59:59' if end_date != "" else ""
@@ -296,11 +316,9 @@ def guest_soft_remove(request, obj_id):
 
 @group_required("admins","projects")
 def guest_update_code(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
+    _check_guest_lock_credentials(guest)
     try:
-        guest = get_or_none(Guest, request.GET["obj_id"]) 
-        if guest == None:
-            return render(request, "error_exception.html", {'exc': _('Guest not found!')})
-
         err = guest.change_all_key_code(guest.mobile_to_code())
         return render(request, "guest/keys/guest-keys.html", {'obj': guest, "err": err})
     except Exception as e:
@@ -334,12 +352,9 @@ def guest_update_code(request):
 
 @group_required("admins","projects")
 def guest_save_date(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
+    _check_guest_lock_credentials(guest)
     try:
-        err = ""
-        guest = get_or_none(Guest, request.GET["obj_id"]) 
-        if guest == None:
-            return render(request, "error_exception.html", {'exc': _('Guest not found!')})
-
         check_in = get_param(request.GET, "check_in")
         check_in_time = get_param(request.GET, "check_in_time")
         check_out = get_param(request.GET, "check_out")
@@ -362,11 +377,10 @@ def guest_save_date(request):
 
 @group_required("admins","projects")
 def guest_save_room(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
+    _check_guest_lock_credentials(guest)
     try:
         err = ""
-        guest = get_or_none(Guest, request.GET["obj_id"]) 
-        if guest == None:
-            return render(request, "error_exception.html", {'exc': _('Guest not found!')})
 
         value = request.GET["value"]
         if value == "":
@@ -385,10 +399,9 @@ def guest_save_room(request):
 
 @group_required("admins", "projects")
 def guest_room_autocomplete(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
     try:
         value = get_param(request.GET, "value")
-        obj_id = get_param(request.GET, "obj_id")
-        guest = get_or_none(Guest, obj_id)
         items = []
         if value != "":
             items = webmod.Room.objects.filter(project_uuid=guest.project_id).filter(Q(number__icontains=value) | Q(alias__icontains=value))
@@ -399,9 +412,9 @@ def guest_room_autocomplete(request):
 
 @group_required("admins", "projects")
 def guest_set_regime(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
     try:
         value = get_param(request.GET, "value")
-        guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
         guest.regimes.all().delete()
         if value != "":
             regime = get_or_none(Regime, value)
@@ -413,12 +426,8 @@ def guest_set_regime(request):
 
 @group_required("admins", "projects")
 def guest_stripe_update(request):
+    gs = _guest_related_object(request, GuestStripe, request.GET.get('obj_id'))
     try:
-        #print("--1--")
-        gs = get_or_none(GuestStripe, get_param(request.GET, "obj_id"))
-        psu = ProjectStripeUser.objects.filter(project_uuid=gs.guest.project_id).first()
-        if psu != None:
-            print(psu.api_key)
         return render(request, "guest/guest-form-card.html", {'obj': gs.guest, 'card': gs.guest.card, 'stripe': gs})
         #return HttpResponse(_("Saved!"))
     except Exception as e:
@@ -475,7 +484,7 @@ def init_session(request, project):
 def guest_list_context(request, project):
     """Build the context shared by the full page and its list fragment."""
     init_session(request, project)
-    items, total_count = get_guest_items(request, 0)
+    items, total_count = get_guest_items(request, 0, project=project)
     paginator = Paginator(items, get_int(request.session["b_rows"]))
     page_obj = paginator.get_page(request.session["b_page"])
     return {
@@ -571,11 +580,12 @@ def guest_search_by_project(request):
 
 @group_required("projects")
 def guest_form_by_project(request):
+    project = active_project(request)
+    obj = None
+    if 'obj_id' in request.GET:
+        obj = object_or_404(Guest, request.GET['obj_id'], project_id=project.uuid)
     try:
-        project = get_or_none(Project, request.project_id)
-        if "obj_id" in request.GET:
-            obj = get_or_none(Guest, request.GET["obj_id"]) 
-        else:
+        if obj is None:
             date = datetime.datetime.now().replace(hour=12, minute=00)
             obj = Guest.objects.create(
                 UUID=new_ui_slug(Guest, "UUID"),
@@ -589,11 +599,10 @@ def guest_form_by_project(request):
 
 @group_required("projects")
 def guest_details_by_project(request, obj_id="", current_tab=""):
+    project = active_project(request)
+    obj = object_or_404(Guest, obj_id, project_id=project.uuid) if obj_id != '' else None
     try:
-        project = get_or_none(Project, request.project_id)
-        if obj_id != "":
-            obj = get_or_none(Guest, obj_id)  
-        else: 
+        if obj is None:
             date = datetime.datetime.now().replace(hour=12, minute=00)
             obj = Guest.objects.create(
                 UUID=new_ui_slug(Guest, "UUID"),
@@ -623,9 +632,12 @@ def guest_details_by_project(request, obj_id="", current_tab=""):
 
 @group_required("projects")
 def guest_remove_by_project(request):
+    project = active_project(request)
+    obj_id = request.GET.get('obj_id')
+    obj = object_or_404(Guest, obj_id, project_id=project.uuid) if obj_id is not None else None
+    if obj is not None:
+        _check_guest_lock_credentials(obj)
     try:
-        project = get_or_none(Project, request.project_id)
-        obj = get_or_none(Guest, request.GET["obj_id"]) if "obj_id" in request.GET else None
         if obj != None:
             GuestUser.delete_by_guest(obj.UUID)
             obj.delete_all()
@@ -634,20 +646,19 @@ def guest_remove_by_project(request):
             #obj.delete()
 
         #items = get_guest_items_by_project(request, project.uuid)
-        items = get_guest_items(request, 0)
+        items, _ = get_guest_items(request, 0, project=project)
         return render(request, "guest-by-project/guest-list.html", {'items':items, 'project_uuid': project.uuid})
     except Exception as e:
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
 
 @group_required("projects")
 def guest_soft_remove_by_project(request, obj_id):
+    project = active_project(request)
+    obj = object_or_404(Guest, obj_id, project_id=project.uuid)
+    _check_guest_lock_credentials(obj)
     try:
-        project = get_or_none(Project, request.project_id)
-        obj = get_or_none(Guest, obj_id) 
-        #obj = get_or_none(Guest, request.GET["obj_id"]) if "obj_id" in request.GET else None
-        if obj != None:
-            GuestUser.delete_by_guest(obj.UUID)
-            obj.delete_soft()
+        GuestUser.delete_by_guest(obj.UUID)
+        obj.delete_soft()
 
         return redirect(guests_by_project)
         #items, total_count = get_guest_items_by_project(request, project.uuid)
@@ -927,14 +938,14 @@ def get_messages(guest, guest_msg):
 
 @group_required("admins", "projects")
 def show_chat(request):
-    guest = get_or_none(Guest, request.GET["guest"])
+    guest = _authorized_guest(request, request.GET.get('guest'))
     context = get_messages(guest, request.GET["guest_msg"])
     context["guest"] = guest
     return render(request, "guest/chat.html", context)
 
 @group_required("admins", "projects")
 def message_send(request):
-    guest = get_or_none(Guest, request.GET["guest"])
+    guest = _authorized_guest(request, request.GET.get('guest'))
     guest_msg = request.GET["guest_msg"]
     if guest != None:
         Message.objects.create(guest=guest, guest_msg=(guest_msg != "False"), msg=request.GET["value"])
@@ -942,7 +953,7 @@ def message_send(request):
 
 @group_required("admins", "projects")
 def message_remove(request):
-    msg = get_or_none(Message, request.GET["obj_id"])
+    msg = _guest_related_object(request, Message, request.GET.get('obj_id'))
     guest = msg.guest
     guest_msg = "True" if msg.guest_msg else "False"
     msg.delete()
@@ -950,8 +961,15 @@ def message_remove(request):
 
 @group_required("admins", "projects", "guests")
 def messages_check(request):
-    guest = get_or_none(Guest, request.GET["guest"])
-    return render(request, "guest/messages.html", get_messages(guest, request.GET["guest_msg"]))
+    guest = object_or_404(Guest, request.GET.get('guest'))
+    guest_msg = request.GET.get('guest_msg', 'True')
+    if not authorized_projects(request.user).filter(uuid=guest.project_id).exists():
+        if not request.user.groups.filter(name='guests').exists() or not GuestUser.objects.filter(
+            guest_uuid=guest.UUID, project_uuid=guest.project_id, username=request.user.username,
+        ).exists():
+            raise Http404
+        guest_msg = 'True'
+    return render(request, "guest/messages.html", get_messages(guest, guest_msg))
     #date = datetime.datetime.min
     #if "date" in request.GET and request.GET["date"] != "":
     #    date = datetime.datetime.strptime(request.GET["date"], "%Y-%m-%d %H:%M:%S") + datetime.timedelta(seconds=1)
@@ -962,16 +980,18 @@ def messages_check(request):
    Keys
 '''
 @group_required("admins", "projects")
+@require_POST
 def key_open(request):
-    lock = get_or_none(Lock, request.GET["obj_id"])
+    lock = project_object_or_404(Lock, request.POST.get('obj_id'), authorized_projects(request.user))
     msg = lock.open_lock()
     msg = msg if msg != True else ""
     return HttpResponse(msg)
 
 @group_required("admins", "projects")
 def key_change_code(request):
+    key = _guest_related_object(request, KeyCode, request.POST.get('key_code'))
+    _check_guest_lock_credentials(key.guest)
     try:
-        key = get_or_none(KeyCode, request.POST["key_code"])
         code = request.POST["code"]
 
         key.guest.change_all_key_code(code)
@@ -981,8 +1001,8 @@ def key_change_code(request):
 
 @group_required("admins", "projects")
 def key_add_card(request):
+    guest = _authorized_guest(request, request.GET.get('guest_id'))
     try:
-        guest = get_or_none(Guest, request.GET["guest_id"])
         code = reverse_cardkey(request.GET["value"])
         name = "{} {}".format(guest.name, guest.surname)
 
@@ -994,8 +1014,9 @@ def key_add_card(request):
 
 @group_required("admins", "projects")
 def key_remove_card(request):
+    key = _guest_related_object(request, KeyCard, request.GET.get('obj_id'))
+    _check_guest_lock_credentials(key.guest)
     try:
-        key = get_or_none(KeyCard, request.GET["obj_id"])
         guest = key.guest
 
         key.guest.remove_all_key_cards(key.code)
@@ -1005,8 +1026,8 @@ def key_remove_card(request):
 
 @group_required("admins", "projects")
 def key_card_all(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
     try:
-        guest = get_or_none(Guest, request.GET["obj_id"])
         return render(request, "guest/keys/guest-keys-all.html", {"obj": guest})
     except Exception as e:
         print(e)
@@ -1015,8 +1036,8 @@ def key_card_all(request):
 
 @group_required("admins", "projects")
 def key_add_card_all(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
     try:
-        guest = get_or_none(Guest, request.GET["obj_id"])
         code = reverse_cardkey(request.GET["value"])
         name = "{} {}".format(guest.name, guest.surname)
 
@@ -1063,8 +1084,8 @@ def key_add_card_all_ext(request, token):
 '''
 @group_required("admins", "projects")
 def guest_cars(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
     try:
-        guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
         return render(request, "guest/guest-cars.html", {
             "obj": guest,
             "plate_types": PlateType.objects.available_for_project(guest.project_id),
@@ -1074,8 +1095,8 @@ def guest_cars(request):
 
 @group_required("admins", "projects")
 def guest_car_add(request):
+    guest = _authorized_guest(request, request.GET.get('obj_id'))
     try:
-        guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
         car = GuestCar.objects.create(guest=guest)
         return render(request, "guest/guest-cars-form.html", {
             "obj": guest,
@@ -1087,8 +1108,8 @@ def guest_car_add(request):
 
 @group_required("admins", "projects")
 def guest_car_remove(request):
+    car = _guest_related_object(request, GuestCar, request.GET.get('obj_id'))
     try:
-        car = get_or_none(GuestCar, get_param(request.GET, "obj_id"))
         guest = car.guest
         car.delete()
         return render(request, "guest/guest-cars.html", {"obj": guest})
@@ -1097,8 +1118,8 @@ def guest_car_remove(request):
 
 @group_required("admins", "projects")
 def guest_car_list(request, project_uuid):
+    project = get_object_or_404(authorized_projects(request.user), uuid=project_uuid)
     try:
-        project = get_or_none(Project, project_uuid, "uuid")
         pcu = get_or_none(ProjectCarUser, project_uuid, "project_uuid")
         guest_list = Guest.objects.filter(project_id=project.uuid)
         car_list = []

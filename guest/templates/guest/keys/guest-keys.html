@@ -16,7 +16,7 @@
                     <div class="col-12 text-center pt-2 pb-2 {%if item.room == "*"%}alias-common{%else%}alias{%endif%}">
                         <strong>{{item.alias}}</strong></div>
                     <div class="col-12 text-center pt-1 pb-1">
-                        <a class="btn btn-green ark w-50" data-url="{% url "guest-key-open" %}" data-obj_id="{{item.id}}" 
+                        <a class="btn btn-green ark w-50" data-url="{% url "guest-key-open" %}" data-method="post" data-csrf-token="{{ csrf_token }}" data-obj_id="{{item.id}}"
                             data-target="notification__{{item.id}}" title="{% trans "Open lock" %}">{% trans "Open lock" %} 
                             <img src="/static/img/door-open.png" width="10%"></a>
                     </div>

@@ -22,7 +22,7 @@
         {% if not item.public or request.user|in_group:"admins" %}
             <a class="btn btn-xs ark" data-url="{% url "guest-notification-form" %}" data-target-modal="common-modal" data-obj_id="{{item.id}}" title="{% trans 'Edit' %}"> 
                 <i class="fas fa-edit"></i></a>  
-            <a class="btn btn-sm autoremove" data-model-name="guest.notification" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" 
+            <a class="btn btn-sm autoremove" data-model-name="guest.notification" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" data-csrf-token="{{ csrf_token }}"
                 data-target="row_{{item.id}}" data-confirm="{% trans "Are you sure to remove this element?" %}" title="{% trans 'Delete' %}"><i class="fas fa-trash"></i></a>
         {% endif %}
     </div>

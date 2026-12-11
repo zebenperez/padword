@@ -11,8 +11,9 @@ from .models import Guest, KeyCard
 from .wristband_models import Wristband, WristbandBalance, WristbandType, WristbandLog, WristbandBackup, WristbandBackupBalance
 from .wristband_models import WristbandAccess, WristbandAccessPoint, WristbandAccessZone, WristbandAccessZoneGuest
 from web.models import Project, Waiter
-from padword.commons import show_exc, get_or_none, get_param, reverse_cardkey, get_float, get_int, update_cron
+from padword.commons import show_exc, get_or_none, get_param, reverse_cardkey, get_float, get_int
 from padword.commons import get_session, set_session, get_date_ini, get_date_end
+from padword.cron_views import edit_cron_schedule, require_schedule_project, schedule_time
 from padword.decorators import group_required, require_cron_updates_enabled
 from bookings.models import Form, TotemPayment
 from bookings.common_lib import user_in_group
@@ -510,24 +511,15 @@ def wristbands_access_export_csv(request):
         return HttpResponse("Error: {}".format(e))
 
 @require_cron_updates_enabled
-@group_required("admins", "projects")
+@require_POST
+@group_required('admins', 'projects')
 def wristbands_access_schedule(request):
-    try:
-        zone = get_or_none(WristbandAccessZone, get_param(request.GET, "obj_id"))
-        time = get_param(request.GET, "time")
+    def schedule(request, zone):
+        require_schedule_project(request, zone.project_uuid)
+        clock = schedule_time(request.POST.get('time', ''))
+        return 'reset_time', clock, clock.hour, clock.minute, 'wristband_access_schedule', zone.pk
 
-        zone.reset_time = time
-        zone.save()
-
-        function = "wristband_access_schedule"
-        
-        hour = time.split(":")[0] if time != "-1" else time
-        minute = time.split(":")[1] if time != "-1" else time
-        update_cron(hour.lstrip("0"), minute.lstrip("0"), function, zone.id)
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
+    return edit_cron_schedule(request, WristbandAccessZone, schedule)
 
 '''
     Wristbands Access Admin Local

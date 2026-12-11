@@ -1,8 +1,10 @@
-from django.http import HttpResponse, HttpResponseForbidden
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from padword.commons import get_or_none_str, set_obj_field, show_exc, get_or_none
 from padword.decorators import ajax_login_required
+from padword.project_autosave import authorize_project_autosave
 from .models import Category, Item
 import json, time
 
@@ -14,7 +16,9 @@ import json, time
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app == "auth":
+        if app.strip().casefold() in {
+            "auth", "admin", "sessions", "authtoken", "contenttypes", "token_blacklist",
+        }:
             return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.GET["model_name"].split(".")[1]
         if model == "category":
@@ -34,6 +38,7 @@ def autosave_field(request):
                 value = request.GET.getlist("value[]")
 
             obj = get_or_none_str(app, model, obj_id, field=reffield)
+            authorize_project_autosave(request, app, model, obj, {field: value})
             if "lang" in request.GET: 
                 try:
                     value_json = json.loads(getattr(obj,field))
@@ -47,6 +52,8 @@ def autosave_field(request):
                 obj.save()
                 return HttpResponse("Saved!")
         return HttpResponse("Not saved, object not found!")
+    except (Http404, PermissionDenied):
+        raise
     except Exception as e:
         #logger.error("[autosave_field]: %s" % e)
         print(show_exc(e))
@@ -58,7 +65,9 @@ def autosave_field(request):
 def autosave_field_post(request):
     try:
         app = request.POST["model_name"].split(".")[0]
-        if app == "auth":
+        if app.strip().casefold() in {
+            "auth", "admin", "sessions", "authtoken", "contenttypes", "token_blacklist",
+        }:
             return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.POST["model_name"].split(".")[1]
         if model == "category":
@@ -78,6 +87,7 @@ def autosave_field_post(request):
                 value = request.POST.getlist("value[]")
 
             obj = get_or_none_str(app, model, obj_id, field=reffield)
+            authorize_project_autosave(request, app, model, obj, {field: value})
             if "lang" in request.POST: 
                 try:
                     value_json = json.loads(getattr(obj,field))
@@ -91,6 +101,8 @@ def autosave_field_post(request):
                 obj.save()
                 return HttpResponse("Saved!")
         return HttpResponse("Not saved, object not found!")
+    except (Http404, PermissionDenied):
+        raise
     except Exception as e:
         #logger.error("[autosave_field]: %s" % e)
         print(show_exc(e))
@@ -133,21 +145,4 @@ def category_autosave_field(request):
         #logger.error("[autosave_field]: %s" % e)
         print(show_exc(e))
         return HttpResponse(show_exc(e))
-
-#@login_required
-def autoremove_obj(request):
-    try:
-        app = request.GET["model_name"].split(".")[0]
-        model = request.GET["model_name"].split(".")[1]
-        obj_id = request.GET["obj_id"]
-
-        obj = get_or_none_str(app, model, obj_id)
-        if obj != None:
-            obj.delete()
-            return HttpResponse("")
-        return HttpResponse("Not deleted, object not found!")
-    except Exception as e:
-        #logger.error("[autoremove_obj] %s" % e)
-        return render(request, 'simple-error.html', {'msg': str(e)})
-
 

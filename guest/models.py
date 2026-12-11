@@ -522,7 +522,8 @@ class Guest(models.Model):
         return err
 
     def can_open_lock(self, lock):
-        return ((self.room == lock.room) or (lock.room == "*"))
+        return bool(lock and self.project_id and lock.project_uuid == self.project_id
+                    and (self.room == lock.room or lock.room == '*'))
 
     def mobile_to_code(self):
         try:

@@ -38,12 +38,13 @@
                     </div>
                     <div class="col-2"> <label class="label">{% trans "Time to execute tasks" %}:</label> </div>
                     <div class="col-2">
-                        <input type="time" class="form-control input" id="reset_time" name="reset_time" value="{{zone.reset_time}}" 
-                            onchange="$('#btn-access-time').data('time', $(this).val());console.log($('#btn-time').data('time'));"/>
+                        <input type="time" class="form-control input" name="reset_time" value="{{ zone.reset_time|time:'H:i' }}"
+                            onchange="$('#btn-access-time-{{ zone.pk }}').data('time', this.value)"/>
                     </div>
                     <div class="col-1">
-                        <a id="btn-access-time" class="btn btn-sm ark" data-url="{%url "wristbands-access-schedule"%}"
-                            data-target="" data-time="" data-obj_id="{{zone.id}}"> 
+                        <a id="btn-access-time-{{ zone.pk }}" class="btn btn-sm ark" data-url="{%url "wristbands-access-schedule"%}"
+                            data-method="post" data-csrf-token="{{ csrf_token }}"
+                            data-target="" data-time="{{ zone.reset_time|time:'H:i' }}" data-obj_id="{{zone.id}}">
                         <i class="fas fa-chevron-right"></i></a>
                     </div>
                     {%comment%}

@@ -22,7 +22,7 @@
                         <i class="fas fa-tablet-alt"></i></a>
                     <a class="me-1 btn btn-xs ark" data-url="{% url "channel-form" %}" data-target-modal="common-modal" title="{% trans 'Edit' %}"
                         data-obj_id="{{item.id}}" data-project_id="{{project.id}}" data-company_id="{{company.id}}"><i class="fas fa-edit"></i></a>  
-	                <a class="btn btn-sm autoremove" data-model-name="web.channel" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" 
+	                <a class="btn btn-sm autoremove" data-model-name="web.channel" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" data-csrf-token="{{ csrf_token }}"
                         data-target="row_{{item.id}}" data-project_id="{{project.id}}" data-company_id="{{company.id}}" title="{% trans 'Remove' %}"
                         data-confirm="{% trans "Are you sure to remove this element?" %}"> <i class="fas fa-trash"></i></a>
                 </td>

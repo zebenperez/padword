@@ -1,7 +1,11 @@
-from django.http import HttpResponse, HttpResponseForbidden
+import json
+
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 from padword.commons import get_or_none_str, set_obj_field, show_exc, create_obj_str
-from padword.decorators import ajax_login_required, is_project_manager_admin
+from padword.decorators import ajax_login_required
+from padword.project_autosave import authorize_project_autosave
 
 #import logging
 #logger = logging.getLogger(__name__)
@@ -11,7 +15,9 @@ from padword.decorators import ajax_login_required, is_project_manager_admin
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app == "auth":
+        if app.strip().casefold() in {
+            "auth", "admin", "sessions", "authtoken", "contenttypes", "token_blacklist",
+        }:
             return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
@@ -29,6 +35,7 @@ def autosave_field(request):
             value = request.GET.getlist("value[]")
 
         obj = get_or_none_str(app, model, obj_id, field=reffield)
+        authorize_project_autosave(request, app, model, obj, {field: value})
         if "lang" in request.GET: 
             try:
                 value_json = json.loads(getattr(obj,field))
@@ -42,6 +49,8 @@ def autosave_field(request):
             obj.save()
             return HttpResponse("Saved!")
         return HttpResponse("Not saved, object not found!")
+    except (Http404, PermissionDenied):
+        raise
     except Exception as e:
         #logger.error("[autosave_field]: %s" % e)
         print(show_exc(e))
@@ -52,57 +61,27 @@ def autosave_field(request):
 def autosave_fields(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app == "auth":
+        if app.strip().casefold() in {
+            "auth", "admin", "sessions", "authtoken", "contenttypes", "token_blacklist",
+        }:
             return HttpResponseForbidden("Autosave is not allowed for authentication models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"] if "obj_id" in request.GET else ""
 
-        fields = []
-        for key in request.GET:
-            if "field_" in key:
-                fields.append(key.split("_",1)[1])
-
-        if obj_id == "":
+        fields = {key[6:]: request.GET[key] for key in request.GET if key.startswith('field_')}
+        creating = obj_id == ''
+        obj = None if creating else get_or_none_str(app, model, obj_id, field='pk')
+        authorize_project_autosave(request, app, model, obj, fields, creating=creating)
+        if creating:
             obj = create_obj_str(app, model)
-        else:
-            obj = get_or_none_str(app, model, obj_id, field="pk")
 
-        for field in fields:
-            value = request.GET[f"field_{field}"]
+        for field, value in fields.items():
             set_obj_field(obj, field, value)
         obj.save()
         return HttpResponse("Saved!")
+    except (Http404, PermissionDenied):
+        raise
     except Exception as e:
         print(show_exc(e))
         return HttpResponse("Not saved, some error is happened!")
-
-#@login_required
-def autoremove_obj(request):
-    try:
-        app = request.GET["model_name"].split(".")[0]
-        model = request.GET["model_name"].split(".")[1]
-        obj_id = request.GET["obj_id"]
-
-        # The generic endpoint must enforce the policy itself: hiding a button
-        # is not enough because this URL can be called directly.
-        is_manager_admin = request.user.groups.filter(
-            name__in=("project_manager_admin", "manager_admin")
-        ).exists()
-        protected_for_supervisor = (app, model) in {("web", "project"), ("web", "lock")}
-        protected_for_manager_admin = (app, model) == ("web", "company")
-        if ((protected_for_supervisor
-                and is_project_manager_admin(request.user)
-                and not request.user.groups.filter(name='admins').exists())
-                or (protected_for_manager_admin and is_manager_admin)):
-            return HttpResponse("Deletion is not permitted.", status=403)
-
-        obj = get_or_none_str(app, model, obj_id)
-        if obj != None:
-            obj.delete()
-            return HttpResponse("")
-        return HttpResponse("Not deleted, object not found!")
-    except Exception as e:
-        #logger.error("[autoremove_obj] %s" % e)
-        return render(request, 'simple-error.html', {'msg': str(e)})
-
 

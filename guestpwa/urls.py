@@ -46,6 +46,5 @@ urlpatterns = [
 #     path('devices/remove/', views.device_remove, name='device-remove'),
     #---------------------- AUTO -----------------------
 	path('autosave_field/', auto_views.autosave_field, name='autosave_field'),
-	path('autoremove_obj/', auto_views.autoremove_obj, name='autoremove_obj'),
 ]
 

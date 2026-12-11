@@ -66,7 +66,7 @@
                         <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#project-uuid-modal-{{ item.id }}"><i class="fas fa-fingerprint fa-fw me-2"></i>{% trans "Ver UUID" %}</a></li>
                         <li><a class="dropdown-item" href="{% url "project-details" item.id %}"><i class="fas fa-edit fa-fw me-2"></i>{% trans "Editar proyecto" %}</a></li>
                         {% if not user|in_group:"project_manager_admin" %}
-                            <li><a class="dropdown-item text-danger autoremove" data-model-name="web.project" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" data-target="row_{{item.id}}" data-confirm="{% trans "Are you sure to remove this element?" %}" data-company_id="{{company.id}}"><i class="fas fa-trash fa-fw me-2"></i>{% trans "Eliminar proyecto" %}</a></li>
+                            <li><a class="dropdown-item text-danger autoremove" data-model-name="web.project" data-obj-id="{{item.id}}" data-url="{% url "autoremove_obj" %}" data-csrf-token="{{ csrf_token }}" data-target="row_{{item.id}}" data-confirm="{% trans "Are you sure to remove this element?" %}" data-company_id="{{company.id}}"><i class="fas fa-trash fa-fw me-2"></i>{% trans "Eliminar proyecto" %}</a></li>
                         {% endif %}
                     </ul>
                 </div>

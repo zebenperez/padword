@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils.translation import ugettext_lazy as _ 
 from django.utils import timezone
@@ -9,6 +9,10 @@ from django.views.decorators.http import require_POST
 
 from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, reverse_cardkey, timestamp_to_date, user_in_group
 from padword.decorators import group_required, is_project_manager_admin
+from padword.project_access import (
+    LOCK_ADMIN_GROUPS, LOCK_OPERATION_GROUPS, active_project, authorized_projects,
+    object_or_404, project_object_or_404,
+)
 from .general_opening import queue_general_opening
 from .models import *
 from .models_lock import *
@@ -17,6 +21,27 @@ from guest.models import BackgroundJob, KeyCode, KeyCard, Guest
 
 import csv, requests, threading
 import time, datetime, pytz
+
+
+def _lock_projects(request, *, operations=False):
+    groups = LOCK_OPERATION_GROUPS if operations else LOCK_ADMIN_GROUPS
+    return authorized_projects(request.user, global_groups=groups, managers=True)
+
+
+def _lock_or_404(request, lock_id, *, operations=False):
+    return project_object_or_404(Lock, lock_id, _lock_projects(request, operations=operations))
+
+
+def _active_lock_or_404(request):
+    project = active_project(request)
+    return object_or_404(Lock, request.GET.get('obj_id'), project_uuid=project.uuid)
+
+
+def _selected_locks(request, project):
+    return [
+        object_or_404(Lock, key[3:], project_uuid=project.uuid)
+        for key in request.POST if key.startswith('ch_')
+    ]
 
 
 '''
@@ -102,7 +127,7 @@ def get_context(request, project, public=False):
 #def locks(request):
 def locks_by_project(request, project_id):
     msg = ""
-    project = get_or_none(Project, project_id)
+    project = object_or_404(_lock_projects(request), project_id)
     try:
         update_locks(project)
     except Exception as e:
@@ -119,19 +144,18 @@ def locks_by_project(request, project_id):
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_row(request):
+    item = _lock_or_404(request, request.GET.get('obj_id'))
     try:
-        item = get_or_none(Lock, request.GET["obj_id"])
         return render(request, "web/locks/lock-list-row.html", {'item': item})
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_search(request):
+    project = get_object_or_404(_lock_projects(request), uuid=request.GET.get('project_uuid'))
     try:
         #set_lock_filter_session(request)
         #set_session(request, "lock_search_project")
-        project_uuid = get_param(request.GET, "project_uuid")
-        project = get_or_none(Project, project_uuid, "uuid")
         lock_list = get_param(request.GET, "list")
         card_code = reverse_cardkey(get_param(request.GET, "lock_search_cardcode")) 
 
@@ -149,34 +173,28 @@ def lock_search(request):
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_form(request):
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj == None:
-        return render(request, 'error_exception.html', {'exc':'Lock not found!'})
+    obj = _lock_or_404(request, request.GET.get('obj_id'))
     return render(request, "web/locks/lock-form.html", {'obj': obj,})
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_remove(request):
     if is_project_manager_admin(request.user) and not request.user.groups.filter(name='admins').exists():
         return HttpResponseForbidden(_('Project supervisors cannot delete locks.'))
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj != None:
-        project = obj.project
-        #obj.delete()
-        remove_lock(obj)
+    obj = _lock_or_404(request, request.GET.get('obj_id'))
+    project = obj.project
+    remove_lock(obj)
     context = get_context(request, project)
     return render (request, "web/locks/lock-list.html", context)
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_get_all_passcodes(request, obj_id=None):
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj == None:
-        return render(request, 'error_exception.html', {'exc':'Lock not found!'})
+    obj = _lock_or_404(request, request.GET.get('obj_id'))
     return render(request, "web/locks/lock-all-passcodes.html", {'obj': obj,})
 
 @group_required("admins", "projects", "project_manager", "project_integrations")
 def lock_remove_code(request):
+    lock = _lock_or_404(request, request.GET.get('obj_id'))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         code_id = request.GET["code_id"]
         code = get_param(request.GET, "code")
 
@@ -190,8 +208,8 @@ def lock_remove_code(request):
 
 @group_required("admins", "projects", "project_manager", "project_integrations")
 def lock_remove_all_passcodes(request, obj_id=None):
+    lock = _lock_or_404(request, request.GET.get('obj_id'))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         err = ""
         for code in lock.get_all_passcodes():
             err2 = lock.remove_code(code["keyboardPwdId"], code["keyboardPwd"])
@@ -203,15 +221,13 @@ def lock_remove_all_passcodes(request, obj_id=None):
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_get_all_cards(request, obj_id=None):
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj == None:
-        return render(request, 'error_exception.html', {'exc':'Lock not found!'})
+    obj = _lock_or_404(request, request.GET.get('obj_id'))
     return render(request, "web/locks/lock-all-cards.html", {'obj': obj,})
 
 @group_required("admins", "projects", "project_manager", "project_integrations")
 def lock_remove_card(request):
+    lock = _lock_or_404(request, request.GET.get('obj_id'))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         card_id = request.GET["card_id"]
         card = get_param(request.GET, "card")
 
@@ -223,8 +239,8 @@ def lock_remove_card(request):
 
 @group_required("admins", "projects", "project_manager", "project_integrations")
 def lock_remove_all_cards(request, obj_id=None):
+    lock = _lock_or_404(request, request.GET.get('obj_id'))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         err = ""
         for code in lock.get_all_cards():
             err2 = lock.remove_card(code["cardId"], code["cardNumber"])
@@ -236,20 +252,22 @@ def lock_remove_all_cards(request, obj_id=None):
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_get_all_records(request, obj_id=None):
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj == None:
-        return render(request, 'error_exception.html', {'exc':'Lock not found!'})
+    obj = _lock_or_404(request, request.GET.get('obj_id'))
     return render(request, "web/locks/lock-all-records.html", {'obj': obj,})
 
 
 @group_required("admins", "project_manager", "project_integrations")
+@require_POST
 def lock_set_action(request):
+    project = get_object_or_404(_lock_projects(request), uuid=request.POST.get('project_uuid'))
+    group_uuid = request.POST.get('lock_group', '')
+    if request.POST.get('action') == '1' and group_uuid:
+        get_object_or_404(LockGroup, uuid=group_uuid, project_uuid=project.uuid)
+    locks = _selected_locks(request, project)
     try:
         msg = ""
         errcode = ""
 
-        project_uuid = get_param(request.POST, "project_uuid")
-        project = get_or_none(Project, project_uuid, "uuid")
         action = get_param(request.POST, "action")
 
         value = get_param(request.POST, "value")
@@ -264,48 +282,43 @@ def lock_set_action(request):
         end_date_gmt = project.gmt_date(end_date)
         permanent = get_param(request.POST, "permanent")
 
-        lock_group_uuid = get_param(request.POST, "lock_group")
-
         code_remove = get_param(request.POST, "code_remove")
 
-        for key in request.POST.keys():
+        for lock in locks:
             try:
-                if "ch_" in key:
-                    lock = get_or_none(Lock, key.split("_")[1])
-                    if lock != None:
-                        if action == "1":
-                            lock.group_uuid = lock_group_uuid
-                            lock.save()
-                            lock.set_group()
-                        if action == "2":
-                            #if permanent == "" and one == "":
-                            if permanent == "":
-                                errcode = lock.set_code(code, ini_date_gmt, end_date_gmt, name)
-                                #errcode = lock.set_code(code, ini_date, end_date, name)
-                            elif permanent != "":
-                                errcode = lock.set_code(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
-                                #errcode = lock.set_code(code, ini_date, datetime.datetime(2099, 12, 31), name)
-                            print(errcode)
-                            #elif one != "":
-                            #    errcode = lock.get_code(1, ini_date, end_date)
-                        if action == "3":
-                            if permanent == "":
-                                errcode = lock.add_card(code, ini_date_gmt, end_date_gmt, name)
-                                #errcode = lock.add_card(code, ini_date, end_date, name)
-                            elif permanent != "":
-                                errcode = lock.add_card(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
-                                #errcode = lock.add_card(code, ini_date, datetime.datetime(2099, 12, 31), name)
-                        if action == "4":
-                            item_list = lock.get_all_passcodes()
-                            for item in item_list:
-                                if item["keyboardPwd"] == code_remove:
-                                    errcode = lock.remove_code(item["keyboardPwdId"], item["keyboardPwd"])
-                        if action == "5":
-                            item_list = lock.get_all_cards()
-                            for item in item_list:
-                                if str(item["cardNumber"]) == str(reverse_cardkey(code_remove)): 
-                                    errcode = lock.remove_card(item["cardId"], item["cardNumber"])
-                        msg = errcode if "Error" in str(errcode) else ""
+                if action == "1":
+                    lock.group_uuid = group_uuid
+                    lock.save()
+                    lock.set_group()
+                if action == "2":
+                    #if permanent == "" and one == "":
+                    if permanent == "":
+                        errcode = lock.set_code(code, ini_date_gmt, end_date_gmt, name)
+                        #errcode = lock.set_code(code, ini_date, end_date, name)
+                    elif permanent != "":
+                        errcode = lock.set_code(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
+                        #errcode = lock.set_code(code, ini_date, datetime.datetime(2099, 12, 31), name)
+                    print(errcode)
+                    #elif one != "":
+                    #    errcode = lock.get_code(1, ini_date, end_date)
+                if action == "3":
+                    if permanent == "":
+                        errcode = lock.add_card(code, ini_date_gmt, end_date_gmt, name)
+                        #errcode = lock.add_card(code, ini_date, end_date, name)
+                    elif permanent != "":
+                        errcode = lock.add_card(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
+                        #errcode = lock.add_card(code, ini_date, datetime.datetime(2099, 12, 31), name)
+                if action == "4":
+                    item_list = lock.get_all_passcodes()
+                    for item in item_list:
+                        if item["keyboardPwd"] == code_remove:
+                            errcode = lock.remove_code(item["keyboardPwdId"], item["keyboardPwd"])
+                if action == "5":
+                    item_list = lock.get_all_cards()
+                    for item in item_list:
+                        if str(item["cardNumber"]) == str(reverse_cardkey(code_remove)):
+                            errcode = lock.remove_card(item["cardId"], item["cardNumber"])
+                msg = errcode if "Error" in str(errcode) else ""
             except Exception as e:
                 msg += "<br/>{}".format(e)
                      
@@ -320,8 +333,8 @@ def lock_set_action(request):
 
 @group_required("admins", "projects", "project_manager", "project_integrations")
 def lock_share_code(request):
+    lock = _lock_or_404(request, request.GET.get('obj_id'))
     try:
-        lock = get_or_none(Lock, request.GET["obj_id"])
         code = request.GET["code"]
 
         plu = get_or_none(ProjectLockUser, lock.project.uuid, "project_uuid")
@@ -333,8 +346,8 @@ def lock_share_code(request):
 
 @group_required("admins", "projects", "project_manager", "project_integrations")
 def lock_share_code_guest(request):
+    guest = project_object_or_404(Guest, request.GET.get('obj_id'), _lock_projects(request), 'project_id')
     try:
-        guest = get_or_none(Guest, request.GET["obj_id"])
         key_code = guest.keycodes.all().first()
         code = key_code.code if key_code != None else ""
 
@@ -357,15 +370,19 @@ def lock_share_code_guest(request):
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_update_params(request):
-    lock = get_or_none(Lock, request.GET["obj_id"])
+    lock = _lock_or_404(request, request.GET.get('obj_id'))
     lock.update_params()
     return render(request, "web/locks/lock-list-row.html", {"item": lock})
 
 @group_required("admins", "project_manager", "project_integrations")
 def lock_set_group(request):
+    lock = _lock_or_404(request, request.GET.get('obj_id'))
+    value = request.GET.get('value')
+    if value is None:
+        return HttpResponseBadRequest()
+    if value:
+        get_object_or_404(LockGroup, uuid=value, project_uuid=lock.project_uuid)
     try:
-        value = request.GET["value"]
-        lock = get_or_none(Lock, request.GET["obj_id"])
         lock.group_uuid = value
         lock.save()
         lock.set_group()
@@ -375,8 +392,8 @@ def lock_set_group(request):
 
 @group_required("admins", "projects", "project_manager", "project_integrations", "project_subadmin", "project_satadmin")
 def lock_export_csv(request, lock_id):
+    lock = _lock_or_404(request, lock_id, operations=True)
     try:
-        lock = get_or_none(Lock, lock_id)
         response = HttpResponse(
             content_type='text/csv',
             headers={'Content-Disposition': 'attachment; filename="{}_{}.csv"'.format(lock.project.name, lock.alias)},
@@ -396,8 +413,8 @@ def lock_export_csv(request, lock_id):
 
 @group_required("admins", "projects", "project_manager", "project_integrations", "project_subadmin", "project_satadmin")
 def lock_export_pdf(request, lock_id):
+    lock = _lock_or_404(request, lock_id, operations=True)
     try:
-        lock = get_or_none(Lock, lock_id)
         return render(request, "web/locks/lock-records-print.html", {'obj': lock,})
     except Exception as e:
         return HttpResponse("Error: {}".format(e))
@@ -407,8 +424,8 @@ def lock_export_pdf(request, lock_id):
 '''
 @group_required("projects")
 def locks_by_project2(request):
+    project = active_project(request)
     try:
-        project = get_or_none(Project, request.project_id)
         context = get_context(request, project, True)
         context["project"] = project
         context["active"] = 'locks'
@@ -442,16 +459,16 @@ def locks_open_all_by_project(request):
 
 @group_required("projects")
 def lock_row_by_project(request):
+    item = _active_lock_or_404(request)
     try:
-        item = get_or_none(Lock, request.GET["obj_id"])
         return render(request, "web/locks-by-project/lock-list-row.html", {'item': item})
     except Exception as e:
         return render(request, "error_exception.html", {'exc':show_exc(e)})
 
 @group_required("projects")
 def lock_search_by_project(request):
+    project = active_project(request)
     try:
-        project = get_or_none(Project, request.project_id)
         lock_list = get_param(request.GET, "list")
         card_code = reverse_cardkey(get_param(request.GET, "lock_search_cardcode")) 
 
@@ -469,38 +486,34 @@ def lock_search_by_project(request):
 
 @group_required("projects")
 def lock_update_params_by_project(request):
-    lock = get_or_none(Lock, request.GET["obj_id"])
+    lock = _active_lock_or_404(request)
     lock.update_params()
     return render(request, "web/locks-by-project/lock-list-row.html", {"item": lock})
 
 @group_required("projects")
 def lock_get_all_passcodes_by_project(request):
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj == None:
-        return render(request, 'error_exception.html', {'exc':'Lock not found!'})
+    obj = _active_lock_or_404(request)
     return render(request, "web/locks-by-project/lock-all-passcodes.html", {'obj': obj,})
 
 @group_required("projects")
 def lock_get_all_cards_by_project(request, obj_id=None):
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj == None:
-        return render(request, 'error_exception.html', {'exc':'Lock not found!'})
+    obj = _active_lock_or_404(request)
     return render(request, "web/locks-by-project/lock-all-cards.html", {'obj': obj,})
 
 @group_required("projects")
 def lock_get_all_records_by_project(request, obj_id=None):
-    obj = get_or_none(Lock, request.GET["obj_id"]) if "obj_id" in request.GET else None
-    if obj == None:
-        return render(request, 'error_exception.html', {'exc':'Lock not found!'})
+    obj = _active_lock_or_404(request)
     return render(request, "web/locks-by-project/lock-all-records.html", {'obj': obj,})
 
 @group_required("projects")
+@require_POST
 def lock_set_action_by_project(request):
+    project = active_project(request)
+    locks = _selected_locks(request, project)
     try:
         msg = ""
         errcode = ""
 
-        project = get_or_none(Project, request.project_id)
         action = get_param(request.POST, "action")
 
         value = get_param(request.POST, "value")
@@ -517,36 +530,33 @@ def lock_set_action_by_project(request):
 
         code_remove = get_param(request.POST, "code_remove")
 
-        for key in request.POST.keys():
+        for lock in locks:
             try:
-                if "ch_" in key:
-                    lock = get_or_none(Lock, key.split("_")[1])
-                    if lock != None:
-                        if action == "2":
-                            if permanent == "":
-                                errcode = lock.set_code(code, ini_date_gmt, end_date_gmt, name)
-                                #errcode = lock.set_code(code, ini_date, end_date, name)
-                            elif permanent != "":
-                                errcode = lock.set_code(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
-                                #errcode = lock.set_code(code, ini_date, datetime.datetime(2099, 12, 31), name)
-                        if action == "3":
-                            if permanent == "":
-                                errcode = lock.add_card(code, ini_date_gmt, end_date_gmt, name)
-                                #errcode = lock.add_card(code, ini_date, end_date, name)
-                            elif permanent != "":
-                                errcode = lock.add_card(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
-                                #errcode = lock.add_card(code, ini_date, datetime.datetime(2099, 12, 31), name)
-                        if action == "4":
-                            item_list = lock.get_all_passcodes()
-                            for item in item_list:
-                                if item["keyboardPwd"] == code_remove:
-                                    errcode = lock.remove_code(item["keyboardPwdId"], item["keyboardPwd"])
-                        if action == "5":
-                            item_list = lock.get_all_cards()
-                            for item in item_list:
-                                if str(item["cardNumber"]) == str(reverse_cardkey(code_remove)): 
-                                    errcode = lock.remove_card(item["cardId"], item["cardNumber"])
-                        msg = errcode if "Error" in str(errcode) else ""
+                if action == "2":
+                    if permanent == "":
+                        errcode = lock.set_code(code, ini_date_gmt, end_date_gmt, name)
+                        #errcode = lock.set_code(code, ini_date, end_date, name)
+                    elif permanent != "":
+                        errcode = lock.set_code(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
+                        #errcode = lock.set_code(code, ini_date, datetime.datetime(2099, 12, 31), name)
+                if action == "3":
+                    if permanent == "":
+                        errcode = lock.add_card(code, ini_date_gmt, end_date_gmt, name)
+                        #errcode = lock.add_card(code, ini_date, end_date, name)
+                    elif permanent != "":
+                        errcode = lock.add_card(code, ini_date_gmt, datetime.datetime(2099, 12, 31), name)
+                        #errcode = lock.add_card(code, ini_date, datetime.datetime(2099, 12, 31), name)
+                if action == "4":
+                    item_list = lock.get_all_passcodes()
+                    for item in item_list:
+                        if item["keyboardPwd"] == code_remove:
+                            errcode = lock.remove_code(item["keyboardPwdId"], item["keyboardPwd"])
+                if action == "5":
+                    item_list = lock.get_all_cards()
+                    for item in item_list:
+                        if str(item["cardNumber"]) == str(reverse_cardkey(code_remove)):
+                            errcode = lock.remove_card(item["cardId"], item["cardNumber"])
+                msg = errcode if "Error" in str(errcode) else ""
             except Exception as e:
                 msg += "<br/>{}".format(e)
                  
@@ -577,8 +587,9 @@ def locks_update_info(request, code):
     return HttpResponse("--OK--")
 
 @group_required("admins", "projects", "project_manager", "project_integrations", "project_subadmin", "project_satadmin")
+@require_POST
 def locks_open(request):
-    lock = get_or_none(Lock, request.GET["obj_id"])
+    lock = _lock_or_404(request, request.POST.get('obj_id'), operations=True)
     msg = lock.open_lock()
     msg = msg if msg != True else ""
     return render (request, "web/locks/lock-open.html", {"msg": msg, "lock": lock.id})

@@ -1,6 +1,8 @@
 from django.conf import settings
+from django.core.exceptions import RequestDataTooBig
+from django.db import connections
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.template.loader import render_to_string
 from django.utils import translation
 from django.utils.translation import ugettext_lazy as _ 
@@ -13,6 +15,7 @@ from secrets import compare_digest
 from padword.commons import show_exc, get_or_none, get_param, get_random_digits, reverse_cardkey
 from padword.email_lib import send_email
 from padword.decorators import group_required
+from padword.project_access import authorized_projects
 from contents.models import ItemInCat
 from web.log_files import archived_log_names
 from web.models import Project, ProjectUser, ProjectAux
@@ -29,16 +32,21 @@ from .winhotel_lib import get_booking_range_list as wh_get_booking_range_list, s
 from .mews_lib import get_booking_list as mw_get_booking_list, cancel_booking_list as mw_cancel_booking_list
 from .mews_lib import get_room_list as mw_get_room_list
 from .cloudbeds_lib import get_booking_list as cb_get_booking_list, get_room_list as cb_get_room_list
-from .cloudbeds_lib import set_webhooks as cb_set_webhooks, manage_webhook_actions as cb_manage_webhook_actions
+from .cloudbeds_lib import manage_webhook_actions as cb_manage_webhook_actions
+from .cloudbeds_auth import (
+    APP_STATE_EVENT, MAX_WEBHOOK_BYTES, RESERVATION_EVENTS, WEBHOOK_HEADER,
+    property_id_from_payload, property_token, reservation_id_from_payload, webhook_secret,
+)
 from .octorate_lib import get_booking_list as oc_get_booking_list, get_room_list as oc_get_room_list
 from .paytef_lib import get_config as pay_get_config, get_status as pay_get_status, start_trans as pay_start_trans, get_token as pay_get_token
 from .zkteco_lib import add_person as zk_add_person
 from .roomraccoon import roomraccoon_get_soap_response, roomraccoon_get_soap_header, roomraccoon_get_soap_body, roomraccoon_parse_soap_reservation, roomraccoon_manage_booking
 
-import json, os, csv, threading, logging
+import json, os, csv, threading, logging, re
 
 
 logger = logging.getLogger("padword.connector.ttlock")
+cloudbeds_logger = logging.getLogger('padword.connector.cloudbeds')
 
 
 '''
@@ -502,9 +510,10 @@ def mews_log(request):
 '''
 @group_required("admins", "projects")
 def cloudbeds_get_booking_list(request, project_uuid):
+    project = get_object_or_404(authorized_projects(request.user), uuid=project_uuid)
+    pcu = get_object_or_404(ProjectCloudbedsUser, project_uuid=project.uuid)
     try:
-        pmu = get_or_none(ProjectCloudbedsUser, project_uuid, "project_uuid")
-        booking_list = cb_get_booking_list(pmu)
+        booking_list = cb_get_booking_list(pcu)
         return render(request, 'cloudbeds/booking-list.html', {'booking_list': booking_list})
     except Exception as e:
         print(e)
@@ -512,86 +521,90 @@ def cloudbeds_get_booking_list(request, project_uuid):
 
 @group_required("admins", "projects")
 def cloudbeds_get_room_list(request, project_uuid):
+    project = get_object_or_404(authorized_projects(request.user), uuid=project_uuid)
+    pcu = get_object_or_404(ProjectCloudbedsUser, project_uuid=project.uuid)
     try:
-        pau = get_or_none(ProjectCloudbedsUser, project_uuid, "project_uuid")
-        item_list = cb_get_room_list(pau)
+        item_list = cb_get_room_list(pcu)
         return render(request, 'cloudbeds/room-list.html', {'item_list': item_list})
     except Exception as e:
         print(e)
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
 
-@group_required("admins", "projects")
-def cloudbeds_set_webhooks(request):
+def cloudbeds_manage_webhook(connection_id, project_uuid, booking):
+    property_id = booking['propertyID']
     try:
-        pcu = get_or_none(ProjectCloudbedsUser, project_uuid, "project_uuid")
-        if pcu.property_id == "":
-            return HttpResponse("Property ID can not be empty!")
-        result = cb_set_webhooks(pcu)
-        return HttpResponse(result)
-    except Exception as e:
-        print(e)
-        return render(request, 'error_exception.html', {'exc':show_exc(e)})
-
-@group_required("admins", "projects")
-def cloudbeds_remove_webhooks(request):
-    try:
-        pcu = get_or_none(ProjectCloudbedsUser, project_uuid, "project_uuid")
-        if pcu.property_id == "":
-            return HttpResponse("Property ID can not be empty!")
-        result = cb_remove_webhooks(pcu)
-        return HttpResponse(result)
-    except Exception as e:
-        print(e)
-        return render(request, 'error_exception.html', {'exc':show_exc(e)})
-
-
-def cloudbeds_manage_webhook(pcu, booking, f):
-    msg = cb_manage_webhook_actions(pcu, booking)
-    f.write(msg)
+        pcu = ProjectCloudbedsUser.objects.filter(
+            pk=connection_id, property_id=property_id, project_uuid=project_uuid,
+        ).exclude(token='').first()
+        if pcu is not None:
+            cb_manage_webhook_actions(pcu, booking)
+            cloudbeds_logger.info('Processed %s for property %s', booking['event'], property_id)
+    except Exception as exc:
+        cloudbeds_logger.error('Processing %s for property %s failed (%s)', booking['event'], property_id, type(exc).__name__)
+    finally:
+        connections.close_all()
 
 @csrf_exempt
 @require_POST
 def cloudbeds_webhook(request):
-    #import random
-    #import time
+    secret = webhook_secret()
+    if secret is None:
+        return HttpResponse(status=503)
+    supplied_token = request.headers.get(WEBHOOK_HEADER, '')
+    if re.fullmatch(r'[0-9a-f]{64}', supplied_token) is None:
+        return HttpResponse(status=401)
+    try:
+        content_length = request.META.get('CONTENT_LENGTH') or '0'
+        if int(content_length) > MAX_WEBHOOK_BYTES:
+            return HttpResponse(status=413)
+        body = request.body
+        if len(body) > MAX_WEBHOOK_BYTES:
+            return HttpResponse(status=413)
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            return HttpResponse(status=400)
+        property_id = property_id_from_payload(payload)
+    except RequestDataTooBig:
+        return HttpResponse(status=413)
+    except (ValueError, RecursionError):
+        return HttpResponse(status=400)
 
-    f = open(os.path.join(settings.BASE_DIR, "cloudbeds.log"), "a", encoding='utf-8')
-    f.write("\n---------------------------------------")
-    f.write("\n{} - Evento de cloudbeds".format(datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
-    #f.write("\n{}".format(request.headers))
-    f.write("\n{}".format(request.body))
+    if not compare_digest(property_token(secret, property_id), supplied_token):
+        return HttpResponse(status=401)
+
+    event = payload.get('event')
+    if not isinstance(event, str) or not event:
+        return HttpResponse(status=400)
+    if event not in RESERVATION_EVENTS and event != APP_STATE_EVENT:
+        return HttpResponse(status=204)
+
+    booking = {'event': event, 'propertyID': property_id}
+    if event in RESERVATION_EVENTS:
+        try:
+            booking['reservationID'] = reservation_id_from_payload(payload)
+        except ValueError:
+            return HttpResponse(status=400)
+    elif (payload.get('newState') != 'disabled' or not settings.CLOUDBEDS_CLIENT_ID
+          or str(payload.get('clientID')) != str(settings.CLOUDBEDS_CLIENT_ID)):
+        return HttpResponse(status=204)
 
     try:
-        booking = json.loads(request.body)
-        pcu = None
-        if "propertyId_str" in booking:
-            pcu = get_or_none(ProjectCloudbedsUser, booking["propertyId_str"], "property_id")
-        elif "propertyID_str" in booking:
-            pcu = get_or_none(ProjectCloudbedsUser, booking["propertyID_str"], "property_id")
-        if pcu == None:
-            if "propertyId_str" in booking:
-                f.write("\nError: Propiedad {} no encontrada".format(booking["propertyId_str"]))
-            elif "propertyID_str" in booking:
-                f.write("\nError: Propiedad {} no encontrada".format(booking["propertyID_str"]))
-            else:
-                f.write("\nError: Propiedad no encontrada")
+        pcu = ProjectCloudbedsUser.objects.get(property_id=property_id)
+    except ProjectCloudbedsUser.DoesNotExist:
+        return HttpResponse(status=404)
+    except ProjectCloudbedsUser.MultipleObjectsReturned:
+        cloudbeds_logger.error('Conflicting configuration for property %s', property_id)
+        return HttpResponse(status=503)
+    if not pcu.token or not Project.objects.filter(uuid=pcu.project_uuid).exists():
+        return HttpResponse(status=404)
 
-        #p = Project.objects.filter(uuid=pcu.project_uuid).first()
-        #if pcu != None and p != None:
-        #    f.write("\n PROYECTO: {}".format(p.name))
-
-        #if booking["event"] != "reservation/created":
-        #    time.sleep(random.randint(8, 12))
-
-        t = threading.Thread(target=cloudbeds_manage_webhook, args=[pcu, booking, f], daemon=True)
-        t.start()
-        #msg = cb_manage_webhook_actions(pcu, booking)
-        #f.write(msg)
-    except Exception as e:
-        f.write("\nError: {}".format(e))
-
-    return JsonResponse({"status": "OK"}, status=200)
-    #return HttpResponse("OK", content_type="text/plain")
+    try:
+        threading.Thread(
+            target=cloudbeds_manage_webhook, args=(pcu.pk, pcu.project_uuid, booking), daemon=True,
+        ).start()
+    except RuntimeError:
+        return HttpResponse(status=503)
+    return JsonResponse({'status': 'OK'})
 
 @group_required("admins")
 def cloudbeds_log(request):

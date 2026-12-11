@@ -39,6 +39,8 @@ viewlog.sh
 **swp
 **old
 local_settings.py
+padword/cron_settings.py
+padword/cron_settings.lock
 dbrouting.py
 media
 **.docker

@@ -1,8 +1,13 @@
 from django.conf import settings
+from django.db.models import Q
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 from web.models import Room
 from guest.models import Guest
 from padword.commons import new_ui_slug
+from .cloudbeds_auth import (
+    APP_STATE_EVENT, RESERVATION_EVENTS, WEBHOOK_HEADER, normalize_property_id, property_token, webhook_secret,
+)
 
 import requests
 import hashlib
@@ -24,10 +29,13 @@ ROOMS_URL = "getRooms"
 GUEST_URL = "getGuest"
 BOOKING_PUT_URL = "putReservation"
 WEBHOOK_URL = "postWebhook"
+WEBHOOK_LIST_URL = "getWebhooks"
 WEBHOOK_DELETE_URL = "deleteWebhook"
 CUSTOM_FIELD_URL = "postCustomField"
 CONFIRM_STATE = "confirmed"
-END_POINT_URL = "{}/connector/cloudbeds/webhook/".format(settings.MAIN_URL)
+WEBHOOK_PATH = '/connector/cloudbeds/webhook/'
+END_POINT_URL = settings.MAIN_URL.rstrip('/') + WEBHOOK_PATH
+WEBHOOK_EVENTS = RESERVATION_EVENTS | {APP_STATE_EVENT}
 
 def get_param(dic, key):
     return dic[key] if key in dic else ""
@@ -53,9 +61,9 @@ class Cloudbeds():
             _headers['Accept'] = 'application/json'
             _headers['x-api-key'] = '{}'.format(self.token)
             if _params != "":
-                _response = requests.get(_url_request, headers=_headers, params=_params)
+                _response = requests.get(_url_request, headers=_headers, params=_params, timeout=15)
             else:
-                _response = requests.get(_url_request, headers=_headers)
+                _response = requests.get(_url_request, headers=_headers, timeout=15)
             _response.raise_for_status()
             return _response
         except requests.exceptions.HTTPError as errh:
@@ -72,7 +80,7 @@ class Cloudbeds():
             _headers = {}
             _headers['Accept'] = 'application/json'
             _headers['x-api-key'] = '{}'.format(self.token)
-            _response = requests.post(_url_request, headers=_headers, data=_json)
+            _response = requests.post(_url_request, headers=_headers, data=_json, timeout=15, allow_redirects=False)
             #_response = requests.post(_url_request, headers=_headers, json=_json)
             _response.raise_for_status()
             return _response
@@ -92,7 +100,7 @@ class Cloudbeds():
             #_headers['x-api-key'] = '{}'.format(self.token)
             _headers['Authorization'] = 'Bearer {}'.format(self.token)
             _headers['Content-Type'] = 'application/x-www-form-urlencoded'
-            _response = requests.put(_url_request, headers=_headers, data=_json)
+            _response = requests.put(_url_request, headers=_headers, data=_json, timeout=15)
             _response.raise_for_status()
             return _response
         except requests.exceptions.HTTPError as errh:
@@ -110,9 +118,9 @@ class Cloudbeds():
             _headers['Accept'] = 'application/json'
             _headers['x-api-key'] = '{}'.format(self.token)
             if _params != "":
-                _response = requests.delete(_url_request, headers=_headers, params=_params)
+                _response = requests.delete(_url_request, headers=_headers, params=_params, timeout=15)
             else:
-                _response = requests.delete(_url_request, headers=_headers)
+                _response = requests.delete(_url_request, headers=_headers, timeout=15)
             _response.raise_for_status()
             return _response
         except requests.exceptions.HTTPError as errh:
@@ -125,7 +133,7 @@ class Cloudbeds():
             raise CloudbedsAPIError(menssage=err)
 
 
-    def get_bookings(self, checkin, checkout, status=CONFIRM_STATE):
+    def get_bookings(self, checkin, checkout, status=CONFIRM_STATE, *, property_id=None):
         try:
             _url_request = "{}{}".format(API_URL, BOOKINGS_URL)
             params = {
@@ -134,16 +142,21 @@ class Cloudbeds():
                 "includeAllRooms": "true",
                 "status": "confirmed"
             }
+            if property_id:
+                params['propertyID'] = property_id
             dic = self.__send_request__(_url_request, params).json()
             items = dic["data"]
             return items
         except Exception as err:
             raise CloudbedsAPIError(menssage=err)
 
-    def get_booking(self, booking_id):
+    def get_booking(self, booking_id, property_id=None):
         try:
             _url_request = "{}{}".format(API_URL, BOOKING_URL)
-            dic = self.__send_request__(_url_request, {"reservationID":booking_id}).json()
+            params = {'reservationID': booking_id}
+            if property_id:
+                params['propertyID'] = property_id
+            dic = self.__send_request__(_url_request, params).json()
             items = dic["data"]
             return items
         except Exception as err:
@@ -184,24 +197,28 @@ class Cloudbeds():
 
     def get_webhook(self, property_id):
         try:
-            _url_request = "{}{}".format(API_URL, WEBHOOK_URL)
+            _url_request = "{}{}".format(API_URL, WEBHOOK_LIST_URL)
             params = { "propertyID": property_id }
             dic = self.__send_request__(_url_request, params).json()
             return dic
         except Exception as err:
             raise CloudbedsAPIError(menssage=err)
 
-    def set_webhook(self, obj, action, property_id):
+    def set_webhook(self, obj, action, property_id, secret):
+        if urlsplit(END_POINT_URL).scheme != 'https' or urlsplit(API_URL).scheme != 'https':
+            raise CloudbedsAPIError('Webhook registration requires HTTPS')
         try:
             _url_request = "{}{}".format(API_URL, WEBHOOK_URL)
             params = {
                 "endpointUrl": END_POINT_URL,
                 "object": obj,
                 "action": action,
-                "propertyID": property_id
+                "propertyID": property_id,
+                "authHeaderName": WEBHOOK_HEADER,
+                "authHeaderValue": property_token(secret, property_id),
             }
             dic = self.__send_post_request__(_url_request, params).json()
-            return str(dic)
+            return dic
         except Exception as err:
             raise CloudbedsAPIError(menssage=err)
 
@@ -224,7 +241,7 @@ class Cloudbeds():
                 "isPersonal": "False"
             }
             dic = self.__send_post_request__(_url_request, params).json()
-            return str(dic)
+            return dic
         except Exception as err:
             raise CloudbedsAPIError(menssage=err)
 
@@ -465,7 +482,7 @@ def get_booking_list(pcu):
     av = Cloudbeds(pcu.token)
     i_date = datetime.today()
     e_date = i_date + timedelta(pcu.days)
-    result = av.get_bookings(i_date.strftime("%Y-%m-%d"), e_date.strftime("%Y-%m-%d"))
+    result = av.get_bookings(i_date.strftime('%Y-%m-%d'), e_date.strftime('%Y-%m-%d'), property_id=pcu.property_id)
     booking_list = []
     msg = "[0] IMPORTACIÓN MANUAL O CRON"
     for item in result:
@@ -524,95 +541,97 @@ def get_room_list(pcu):
         room_list.append(node)
     return room_list
 
+def _managed_webhooks(client, property_id):
+    result = client.get_webhook(property_id)
+    if not isinstance(result, dict) or result.get('success') is not True or not isinstance(result.get('data'), list):
+        raise CloudbedsAPIError('Cloudbeds did not return the subscription list')
+
+    callback_urls = {END_POINT_URL, settings.MAIN_URL + WEBHOOK_PATH}
+    subscriptions = {}
+    for item in result['data']:
+        owner = item.get('key', {})
+        event = item.get('event', {})
+        event_name = f"{event.get('entity')}/{event.get('action')}"
+        if (owner.get('type') == 'property' and str(owner.get('id')) == property_id
+                and item.get('subscriptionData', {}).get('url') in callback_urls
+                and event_name in WEBHOOK_EVENTS and item.get('id')):
+            subscriptions[str(item['id'])] = event_name
+    return subscriptions
+
+
 def get_webhooks(pcu):
-    av = Cloudbeds(pcu.token)
-    result = av.get_webhook(pcu.property_id)
-    if "data" in result:
-        datas = []
-        for r in result["data"]:
-            datas.append(r)
-            #datas[r["id"]] = r["event"]
-    else: 
-        datas = result
-    return datas
+    property_id = normalize_property_id(pcu.property_id)
+    subscriptions = _managed_webhooks(Cloudbeds(pcu.token), property_id)
+    return [{'id': subscription_id, 'event': event} for subscription_id, event in subscriptions.items()]
+
+
+def _subscription_id(result):
+    if not isinstance(result, dict) or result.get('success') is not True:
+        raise CloudbedsAPIError('Cloudbeds rejected a webhook subscription')
+    details = result.get('data')
+    details = details if isinstance(details, dict) else {}
+    for node in (result, details):
+        for field in ('subscriptionID', 'subscriptionId', 'id'):
+            if node.get(field):
+                return str(node[field])
+    return None
+
 
 def set_webhooks(pcu):
+    secret = webhook_secret()
+    if secret is None:
+        raise CloudbedsAPIError('Configure CLOUDBEDS_WEBHOOK_SECRET before registering subscriptions')
+
+    property_id = normalize_property_id(pcu.property_id)
     av = Cloudbeds(pcu.token)
-    result = "Adding reservation/created webhook <br/>"
-    result += av.set_webhook("reservation", "created", pcu.property_id)
-    result += "<br/>"
-    result += "Adding reservation/status_changed webhook <br/>"
-    result += av.set_webhook("reservation", "status_changed", pcu.property_id)
-    result += "<br/>"
-    result += "Adding reservation/dates_changed webhook <br/>"
-    result += av.set_webhook("reservation", "dates_changed", pcu.property_id)
-    result += "<br/>"
-    result += "Adding reservation/accommodation_changed webhook <br/>"
-    result += av.set_webhook("reservation", "accommodation_changed", pcu.property_id)
-    result += "<br/>"
-    result += "Adding reservation/custom_fields_changed webhook <br/>"
-    result += av.set_webhook("reservation", "custom_fields_changed", pcu.property_id)
-    result += "<br/>"
-    #result += "Adding guest/details_changed webhook <br/>"
-    #result += av.set_webhook("guest", "details_changed", pcu.property_id)
-    #result += "<br/>"
-    result += "Adding reservation/deleted webhook <br/>"
-    result += av.set_webhook("reservation", "deleted", pcu.property_id)
-    result += "<br/>"
-    #result += "Adding guest/accommodation_changed webhook <br/>"
-    #result += av.set_webhook("guest", "accommodation_changed", pcu.property_id)
-    #result += "<br/>"
-    result += "Adding integration/appstate_changed webhook <br/>"
-    result += av.set_webhook("integration", "appstate_changed", pcu.property_id)
-    result += "<br/>"
-    result += "Adding custom field 'lockCode' <br/>"
-    result += av.set_custom_field("lockCode")
-    result += "<br/>"
-    result += "Adding custom field 'lockLink' <br/>"
-    result += av.set_custom_field("lockLink")
-    #print("-- Result: {}".format(result))
-    return result
+    previous = _managed_webhooks(av, property_id)
+    subscriptions = {}
+    for event in sorted(WEBHOOK_EVENTS):
+        entity, action = event.split('/')
+        result = av.set_webhook(entity, action, property_id, secret)
+        subscription_id = _subscription_id(result)
+        if subscription_id is None:
+            current = _managed_webhooks(av, property_id)
+            new = {key for key, name in current.items() if name == event and key not in previous}
+            if len(new) != 1:
+                raise CloudbedsAPIError('Cloudbeds did not identify the authenticated subscription')
+            subscription_id = new.pop()
+        if subscription_id in subscriptions:
+            raise CloudbedsAPIError('Cloudbeds returned the same subscription for multiple events')
+        subscriptions[subscription_id] = event
 
-def manage_webhook_actions(pcu, obj):
-    #random_time = random.uniform(4.0, 12.0)
-    #time.sleep(random_time)
-    msg = ""
-    if obj["event"] == "reservation/created":
-        msg = "\n-- Reserva creada en cloudbeds {}".format(obj["reservationID"])
-        msg += get_or_create_booking(pcu, obj["reservationID"], obj["event"])
+    # Keep the old subscriptions until every authenticated replacement has been accepted.
+    for subscription_id in previous.keys() - subscriptions.keys():
+        _delete_subscription(av, property_id, subscription_id)
 
-    if obj["event"] == "reservation/status_changed":
-        msg = "\n-- Modificado el estado de la reserva en cloudbeds {}".format(obj["reservationID"])
-        msg += get_or_create_booking(pcu, obj["reservationID"], obj["event"])
+    messages = [f'Suscripción autenticada: {event}' for event in subscriptions.values()]
+    for name in ('lockCode', 'lockLink'):
+        try:
+            result = av.set_custom_field(name)
+            if isinstance(result, dict) and result.get('success') is True:
+                messages.append(f'Campo configurado: {name}')
+                continue
+        except CloudbedsAPIError:
+            pass
+        messages.append(f'Comprueba que el campo {name} existe en Cloudbeds.')
+    return messages
 
-    if obj["event"] == "reservation/dates_changed":
-        msg = "\n-- Modificadas las fechas de la reserva en cloudbeds {}".format(obj["reservationId"])
-        msg += get_or_create_booking(pcu, obj["reservationId"], obj["event"])
 
-    if obj["event"] == "reservation/accommodation_changed":
-        msg = "\n-- Modificada la habitación de la reserva en cloudbeds {}".format(obj["reservationId"])
-        msg += get_or_create_booking(pcu, obj["reservationId"], obj["event"])
+def _delete_subscription(client, property_id, subscription_id):
+    result = client.delete_webhook(property_id, subscription_id)
+    if not isinstance(result, dict) or result.get('success') is not True:
+        raise CloudbedsAPIError('Cloudbeds did not confirm removal of a subscription')
 
-    if obj["event"] == "reservation/custom_fields_changed":
-        msg = "\n-- Modificados los campos personalizados de la reserva en cloudbeds {}".format(obj["reservationID"])
-        msg += get_or_create_booking(pcu, obj["reservationID"], obj["event"])
 
-    #if obj["event"] == "guest/details_changed":
-    #    msg = "\n-- Modificados los datos del huésped en cloudbeds {}".format(obj["reservationId"])
-    #    msg += get_or_create_booking(pcu, obj["reservationId"], obj["event"])
+def manage_webhook_actions(pcu, payload):
+    event = payload['event']
+    if event == APP_STATE_EVENT:
+        return disabled_connection(pcu)
+    if event == 'reservation/deleted':
+        return reservation_delete(pcu, payload['reservationID'])
+    if event in RESERVATION_EVENTS:
+        return get_or_create_booking(pcu, payload['reservationID'], event)
 
-    if obj["event"] == "reservation/deleted":
-        msg = "\n-- Eliminada la reserva en cloudbeds {}".format(obj["reservationId"])
-        msg += reservation_delete(pcu, obj)
-
-    #if obj["event"] == "guest/accommodation_changed":
-    #    msg = "\n-- Modificada la habitación del huésped {}".format(obj["reservationId"])
-    #    msg += get_or_create_booking(pcu, obj["reservationId"], obj["event"])
-
-    if obj["event"] == "integration/appstate_changed":
-        disabled_connection(pcu, obj)
-        msg = "\n-- Desconectada la propiedad {}".format(obj["propertyId"])
-    return msg
 
 def get_or_create_booking(pcu, ext_id, ev):
     if pcu == None:
@@ -620,7 +639,9 @@ def get_or_create_booking(pcu, ext_id, ev):
 
     msg = ""
     av = Cloudbeds(pcu.token)
-    booking = av.get_booking(ext_id)
+    booking = av.get_booking(ext_id, pcu.property_id)
+    if booking.get('propertyID') is not None and str(booking['propertyID']) != pcu.property_id:
+        raise CloudbedsAPIError('Cloudbeds returned a reservation for a different property')
     #print(booking)
     #msg += "\n {}".format(booking)
     node = CloudbedsBooking(booking)
@@ -629,7 +650,7 @@ def get_or_create_booking(pcu, ext_id, ev):
     msg += "\n -- [1] Reserva: {}".format(booking)
     if node.status == "canceled" or node.status == "check_out":
         #msg += "\n -- Cancelada."
-        guest_list = Guest.objects.filter(ext_id__startswith=ext_id, project_id=pcu.project_uuid, deleted=0)
+        guest_list = _guests_for_reservation(pcu, ext_id)
         for guest in guest_list:
             msg += "\n -- Borrando: {}".format(guest.ext_id)
             guest.delete_soft()
@@ -657,39 +678,33 @@ def get_or_create_booking(pcu, ext_id, ev):
         #msg += send_booking_codes(pcu, av, node.id)
     return msg
 
-def reservation_delete(pcu, obj):
-    ext_id = obj["reservationId"]
-    msg = "\n -- Borrado de reservas"
-    guest_list = Guest.objects.filter(ext_id__startswith=ext_id, project_id=pcu.project_uuid, deleted=0)
-    for guest in guest_list:
-        msg += "\n -- Borrado de subreserva: {}".format(guest.ext_id)
+def _guests_for_reservation(pcu, reservation_id):
+    return Guest.objects.filter(
+        Q(ext_id=reservation_id) | Q(ext_id__startswith=f'{reservation_id}-'),
+        project_id=pcu.project_uuid, deleted=0,
+    )
+
+
+def reservation_delete(pcu, reservation_id):
+    for guest in _guests_for_reservation(pcu, reservation_id):
         guest.delete_soft()
-    return msg
+
 
 def remove_webhooks(pcu):
-    res = ""
+    property_id = normalize_property_id(pcu.property_id)
     av = Cloudbeds(pcu.token)
-    result = av.get_webhook(pcu.property_id)
-    if "data" in result:
-        for r in result["data"]:
-            av.delete_webhook(pcu.property_id, r["id"])
-            res += f'Removing webhook {r} <br/>'
-    return res
- 
-def disabled_connection(pcu, obj):
-    prop_id = obj["propertyID"]
+    subscriptions = _managed_webhooks(av, property_id)
+    for subscription_id in subscriptions:
+        _delete_subscription(av, property_id, subscription_id)
+    return [f'Suscripción retirada: {event}' for event in subscriptions.values()]
 
-    av = Cloudbeds(pcu.token)
-    result = av.get_webhook(pcu.property_id)
-    if "data" in result:
-        for r in result["data"]:
-            av.delete_webhook(prop_id, r["id"])
- 
-    if obj["newState"] == "disabled":
-        pcu.token = ""
-        pcu.property_id = ""
-        pcu.save()
-    return ""
+
+def disabled_connection(pcu):
+    # Cloudbeds may revoke the API token before delivering the disconnection event.
+    type(pcu).objects.filter(
+        pk=pcu.pk, property_id=pcu.property_id, project_uuid=pcu.project_uuid, token=pcu.token,
+    ).update(token='', property_id='')
+
 
 def send_booking_codes(pcu, av, booking_id, data_list):
     msg = ""

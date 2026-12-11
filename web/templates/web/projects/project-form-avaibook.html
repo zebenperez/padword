@@ -51,7 +51,7 @@
                     <br/>{% trans "(P.E.: si el valor es '1' se importaría cada hora)" %}:</label>
 
                 <input type="text" class="form-control input ark_change avaibook-cron avaibook-hour" id="hour" name="hour" 
-                    value="{{user_avaibook.hour}}" title="{{user_avaibook.hour}}" data-url="{% url "project-set-avaibook-schedule" %}" 
+                    value="{{user_avaibook.hour}}" title="{{user_avaibook.hour}}" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{% url "project-set-avaibook-schedule" %}"
                     data-target="avaibook-notif" data-obj_id="{{user_avaibook.id}}" data-field="hour"/><span id="hour__msg"></span>	
             </div>
         </div>		

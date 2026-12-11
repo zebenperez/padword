@@ -6,6 +6,7 @@ from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import Group, User
 from django.core import serializers
 from django.core.paginator import Paginator
+from django.db import router, transaction
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
@@ -18,8 +19,11 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
-from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, update_cron, get_int, translate2, get_random_str
+from padword.commons import show_exc, get_or_none, get_param, new_ui_slug, translate, set_session, get_int, translate2, get_random_str
+from padword.cron_jobs import cron_number
+from padword.cron_views import edit_cron_schedule, require_schedule_project, schedule_time
 from padword.decorators import group_required, is_project_manager_admin, require_cron_updates_enabled
+from padword.project_access import object_or_404
 from guest.models import Regime, ProjectRegime, GuestType, Guest, GuestStripe
 from guest.wristband_models import Wristband, WristbandAccessZone, WristbandAccessZoneTimes, WristbandAccessPoint
 from sensibo.models import ProjectSensiboUser
@@ -27,7 +31,8 @@ from connector.forms import MewsImportWindowForm
 from connector.models import ProjectAvantioUser, ProjectAvaibookUser, ProjectWinhotelUser, ProjectStripeUser, ProjectRoomraccoonUser
 from connector.models import ProjectMewsUser, ProjectCarUser, ProjectCloudbedsUser, ProjectPaytefUser, ProjectZktecoUser
 from connector.models import ProjectOctorateUser, ProjectCaldeaUser
-from connector.cloudbeds_lib import set_webhooks, get_webhooks, remove_webhooks
+from connector.cloudbeds_auth import normalize_property_id, webhook_secret
+from connector.cloudbeds_lib import CloudbedsAPIError, set_webhooks, get_webhooks, remove_webhooks
 from contents.models import Category, PointOfSale, PointOfSaleCategory, Table, PosDiscount, PosDiscountItem
 from bookings.models import Form, FormInstance
 from vehicle_access.forms import PlateTypeForm
@@ -1111,165 +1116,85 @@ def project_pos_discount_item_remove(request):
         print (show_exc(e))
     return render(request, "web/projects/project-form-point-of-sales-discounts-item.html", {'item': pos,})
 
+def _connector_schedule(request, model, fields):
+    def schedule(request, connector):
+        require_schedule_project(request, connector.project_uuid)
+        field = request.POST.get('field')
+        if field not in fields:
+            raise ValueError('Unknown schedule field.')
+        minimum, maximum, function, timing = fields[field]
+        value = cron_number(request.POST.get('value'), maximum, minimum)
+        setattr(connector, field, value)
+        hour, minute = timing(connector)
+        return field, value, hour, minute, function, connector.project_uuid
+
+    return edit_cron_schedule(request, model, schedule)
+
+
+def _hour_interval(request, model, function, *, has_minute=False):
+    def timing(connector):
+        return f'*/{connector.hour}', 0
+
+    fields = {'hour': (1, 24, function, timing)}
+    if has_minute:
+        fields['minute'] = (0, 59, function, timing)
+    return _connector_schedule(request, model, fields)
+
+
 @require_cron_updates_enabled
-@group_required("admins")
+@require_POST
+@group_required('admins')
 def project_set_avantio_schedule(request):
-    try:
-        pau = get_or_none(ProjectAvantioUser, request.GET["obj_id"])
-        val = get_param(request.GET, "value")
-        field = get_param(request.GET, "field")
-        if pau != None:
-            if field == "hour":
-                pau.hour = val
-            elif field == "minute":
-                pau.minute = val
-            elif field == "hour_notif":
-                pau.hour_notif = val
-            pau.save()
+    return _connector_schedule(request, ProjectAvantioUser, {
+        'hour': (0, 23, 'avantio_booking_schedule', lambda obj: (obj.hour, obj.minute)),
+        'minute': (0, 59, 'avantio_booking_schedule', lambda obj: (obj.hour, obj.minute)),
+        'hour_notif': (1, 24, 'avantio_notification_schedule', lambda obj: (f'*/{obj.hour_notif}', 0)),
+    })
 
-            function = ""
-            if field == "hour" or field == "minute": 
-                function = "avantio_booking_schedule"
-                hour = pau.hour
-                minute = pau.minute
-            elif field == "hour_notif":
-                function = "avantio_notification_schedule"
-                hour = "\*\|{}".format(pau.hour_notif)
-                minute = "0"
-            if function != "":
-                update_cron(hour, minute, function, pau.project_uuid)
-
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
 
 @require_cron_updates_enabled
-@group_required("admins")
+@require_POST
+@group_required('admins')
 def project_set_avaibook_schedule(request):
-    try:
-        pau = get_or_none(ProjectAvaibookUser, request.GET["obj_id"])
-        val = get_param(request.GET, "value")
-        field = get_param(request.GET, "field")
-        if pau != None:
-            if field == "hour":
-                pau.hour = val
-            elif field == "minute":
-                pau.minute = val
-            pau.save()
+    return _hour_interval(request, ProjectAvaibookUser, 'avaibook_booking_schedule')
 
-            function = ""
-            if field == "hour" or field == "minute": 
-                function = "avaibook_booking_schedule"
-                hour = "\*\|{}".format(pau.hour)
-                minute = "0"
-            if function != "":
-                update_cron(hour, minute, function, pau.project_uuid)
-
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
 
 @require_cron_updates_enabled
-@group_required("admins")
+@require_POST
+@group_required('admins')
 def project_set_winhotel_schedule(request):
-    try:
-        pau = get_or_none(ProjectWinhotelUser, request.GET["obj_id"])
-        val = get_param(request.GET, "value")
-        field = get_param(request.GET, "field")
-        if pau != None:
-            if field == "hour":
-                pau.hour = val
-            elif field == "minute":
-                pau.minute = val
-            elif field == "hour_price":
-                pau.hour_price = val
-            elif field == "hour_cancel":
-                pau.hour_cancel = val
-            pau.save()
+    return _connector_schedule(request, ProjectWinhotelUser, {
+        'hour': (1, 24, 'winhotel_booking_schedule', lambda obj: (f'*/{obj.hour}', 0)),
+        'minute': (1, 60, 'winhotel_check_schedule', lambda obj: ('*', f'*/{obj.minute}')),
+        'hour_price': (1, 24, 'winhotel_price_schedule', lambda obj: (f'*/{obj.hour_price}', 0)),
+        'hour_cancel': (1, 24, 'winhotel_cancel_schedule', lambda obj: (f'*/{obj.hour_cancel}', 0)),
+    })
 
-            function = ""
-            if field == "hour": 
-                function = "winhotel_booking_schedule"
-                hour = "\*\|{}".format(pau.hour)
-                minute = "0"
-            elif field == "minute":
-                function = "winhotel_check_schedule"
-                hour = "%"
-                minute = "\*\|{}".format(pau.minute)
-            if field == "hour_price": 
-                function = "winhotel_price_schedule"
-                hour = "\*\|{}".format(pau.hour_price)
-                minute = "0"
-            if field == "hour_cancel": 
-                function = "winhotel_cancel_schedule"
-                hour = "\*\|{}".format(pau.hour_cancel)
-                minute = "0"
-            if function != "":
-                update_cron(hour, minute, function, pau.project_uuid)
-
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
 
 @require_cron_updates_enabled
-@group_required("admins", "project_admin", "project_manager", "project_integrations")
+@require_POST
+@group_required('admins', 'project_admin', 'project_manager', 'project_integrations')
 def project_set_lock_schedule(request):
-    try:
-        user_lock = get_or_none(ProjectLockUser, get_param(request.GET, "obj_id"))
-        project_uuid = get_param(request.GET, "project_uuid")
-        time = get_param(request.GET, "time")
-        if user_lock is None or not project_uuid:
-            return HttpResponse("Error: lock user or project not found.", status=400)
-        if time != "-1":
-            try:
-                scheduled_time = datetime.datetime.strptime(time, "%H:%M").time()
-            except (TypeError, ValueError):
-                return HttpResponse("Error: a valid time is required.", status=400)
-            hour = str(scheduled_time.hour)
-            minute = str(scheduled_time.minute)
-        else:
-            hour = "-1"
-            minute = "-1"
+    def schedule(request, connector):
+        require_schedule_project(request, connector.project_uuid)
+        if request.POST.get('project_uuid', connector.project_uuid) != connector.project_uuid:
+            raise ValueError('Project does not match the schedule.')
+        value = request.POST.get('time', '')
+        hour, minute = -1, -1
+        if value != '-1':
+            clock = schedule_time(value)
+            hour, minute = clock.hour, clock.minute
+        return 'time_schedule_tasks', value, hour, minute, 'locks_tasks_schedule', connector.project_uuid
 
-        user_lock.time_schedule_tasks = time
-        user_lock.save()
+    return edit_cron_schedule(request, ProjectLockUser, schedule)
 
-        function = "locks_tasks_schedule"
-        update_cron(hour, minute, function, project_uuid)
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
 
 @require_cron_updates_enabled
-@group_required("admins")
+@require_POST
+@group_required('admins')
 def project_set_mews_schedule(request):
-    try:
-        pau = get_or_none(ProjectMewsUser, request.GET["obj_id"])
-        val = get_param(request.GET, "value")
-        field = get_param(request.GET, "field")
-        if pau != None:
-            if field == "hour":
-                pau.hour = val
-            elif field == "minute":
-                pau.minute = val
-            pau.save()
+    return _hour_interval(request, ProjectMewsUser, 'mews_booking_schedule', has_minute=True)
 
-            function = ""
-            if field == "hour" or field == "minute": 
-                function = "mews_booking_schedule"
-                hour = "\*\|{}".format(pau.hour)
-                minute = "0"
-            if function != "":
-                update_cron(hour, minute, function, pau.project_uuid)
-
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
 
 @group_required("admins")
 @require_POST
@@ -1299,118 +1224,73 @@ def project_set_mews_import_window(request, obj_id):
 
 
 @require_cron_updates_enabled
-@group_required("admins")
+@require_POST
+@group_required('admins')
 def project_set_cloudbeds_schedule(request):
-    try:
-        pau = get_or_none(ProjectCloudbedsUser, request.GET["obj_id"])
-        val = get_param(request.GET, "value")
-        field = get_param(request.GET, "field")
-        if pau != None:
-            if field == "hour":
-                pau.hour = val
-            elif field == "minute":
-                pau.minute = val
-            pau.save()
+    return _hour_interval(request, ProjectCloudbedsUser, 'cloudbeds_booking_schedule', has_minute=True)
 
-            function = ""
-            if field == "hour" or field == "minute": 
-                function = "cloudbeds_booking_schedule"
-                hour = "\*\|{}".format(pau.hour)
-                minute = "0"
-            if function != "":
-                update_cron(hour, minute, function, pau.project_uuid)
-
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
 
 @require_cron_updates_enabled
-@group_required("admins")
+@require_POST
+@group_required('admins')
 def project_set_octorate_schedule(request):
-    try:
-        pou = get_or_none(ProjectOctorateUser, request.GET["obj_id"])
-        val = get_param(request.GET, "value")
-        field = get_param(request.GET, "field")
-        if pou != None:
-            if field == "hour":
-                pou.hour = val
-            elif field == "minute":
-                pou.minute = val
-            pou.save()
-
-            function = ""
-            if field == "hour" or field == "minute": 
-                function = "octorate_booking_schedule"
-                hour = "\*\|{}".format(pou.hour)
-                minute = "0"
-            if function != "":
-                update_cron(hour, minute, function, pou.project_uuid)
-
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
+    return _hour_interval(request, ProjectOctorateUser, 'octorate_booking_schedule')
 
 
 @require_cron_updates_enabled
-@group_required("admins")
+@require_POST
+@group_required('admins')
 def project_set_cars_schedule(request):
-    try:
-        pcu = get_or_none(ProjectCarUser, request.GET["obj_id"])
-        val = get_param(request.GET, "value")
-        field = get_param(request.GET, "field")
-        if pcu != None:
-            if field == "minute":
-                pcu.minute = val
-            pcu.save()
+    return _connector_schedule(request, ProjectCarUser, {
+        'minute': (1, 60, 'cars_import_schedule', lambda obj: ('*', f'*/{obj.minute}')),
+    })
 
-            function = ""
-            if field == "minute": 
-                function = "cars_import_schedule"
-                hour = "%"
-                minute = "\*\|{}".format(pcu.minute)
-            if function != "":
-                update_cron(hour, minute, function, pcu.project_uuid)
-
-        return HttpResponse("Saved!")
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
 
 @group_required("admins")
 def project_get_cloudbeds_webhooks(request):
+    pcu = object_or_404(ProjectCloudbedsUser, request.GET.get('obj_id'))
     try:
-        pcu = get_or_none(ProjectCloudbedsUser, request.GET["obj_id"])
         webhooks = get_webhooks(pcu)
-        return render(request, "web/projects/cloudbeds-info.html", {"webhooks": webhooks,})
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
+    except ValueError:
+        return HttpResponse('Configura el ID de la propiedad de Cloudbeds.', status=400)
+    except CloudbedsAPIError:
+        return HttpResponse('Cloudbeds no ha devuelto las suscripciones.', status=502)
+    return render(request, 'web/projects/cloudbeds-info.html', {'webhooks': webhooks})
+
+
+def _update_cloudbeds_webhooks(request, operation):
+    registering = operation is set_webhooks
+    if registering and webhook_secret() is None:
+        return HttpResponse('Configura CLOUDBEDS_WEBHOOK_SECRET antes de conectar Cloudbeds.', status=503)
+    database = router.db_for_write(ProjectCloudbedsUser)
+    try:
+        with transaction.atomic(using=database):
+            connections = ProjectCloudbedsUser.objects.using(database)
+            pcu = object_or_404(connections.select_for_update(), request.POST.get('obj_id'))
+            property_id = normalize_property_id(pcu.property_id)
+            if not pcu.token or not Project.objects.filter(uuid=pcu.project_uuid).exists():
+                return HttpResponse('Completa la configuración de Cloudbeds para este proyecto.', status=400)
+            if registering and connections.filter(property_id=property_id).exclude(pk=pcu.pk).exists():
+                return HttpResponse('La propiedad de Cloudbeds está configurada más de una vez.', status=409)
+            result = operation(pcu)
+    except ValueError:
+        return HttpResponse('Configura el ID de la propiedad de Cloudbeds.', status=400)
+    except CloudbedsAPIError:
+        logger.warning('Cloudbeds webhook update was not confirmed')
+        return HttpResponse('Cloudbeds no ha confirmado la operación. Revisa las suscripciones antes de reintentar.', status=502)
+    return render(request, 'web/projects/cloudbeds-info.html', {'result': result})
+
 
 @group_required("admins")
+@require_POST
 def project_set_cloudbeds_webhooks(request):
-    #from django.utils.safestring import mark_safe
-    try:
-        pcu = get_or_none(ProjectCloudbedsUser, request.GET["obj_id"])
-        result = set_webhooks(pcu)
-        return render(request, "web/projects/cloudbeds-info.html", {"result": result,})
-        #return HttpResponse(mark_safe(result))
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
+    return _update_cloudbeds_webhooks(request, set_webhooks)
+
 
 @group_required("admins")
+@require_POST
 def project_remove_cloudbeds_webhooks(request):
-    #from django.utils.safestring import mark_safe
-    try:
-        pcu = get_or_none(ProjectCloudbedsUser, request.GET["obj_id"])
-        result = remove_webhooks(pcu)
-        return render(request, "web/projects/cloudbeds-info.html", {"result": result,})
-        #return HttpResponse(mark_safe(result))
-    except Exception as e:
-        print (show_exc(e))
-        return HttpResponse("Error!")
+    return _update_cloudbeds_webhooks(request, remove_webhooks)
 
 
 @group_required("admins", "project_manager")

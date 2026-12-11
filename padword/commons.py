@@ -8,9 +8,9 @@ import json
 import string
 import random
 import unicodedata
-import os
-import subprocess
 import pytz
+
+from padword.cron_jobs import update_cron
 
 import logging
 logger = logging.getLogger(__name__)
@@ -223,19 +223,4 @@ def get_date_ini(date):
 def get_date_end(date):
     d = datetime.datetime.strptime(date, "%Y-%m-%d")
     return datetime.datetime.combine(d, datetime.time(23, 59, 59))
-
-'''
-    External scripts
-'''
-def update_cron(hour, minute, function, project_uuid):
-    if not getattr(settings, 'CRON_UPDATES_ENABLED', False):
-        raise RuntimeError('Cron updates are temporarily disabled.')
-
-    #logger.error("[common-update-cron] --1--")
-    #path = os.path.join(settings.BASE_DIR, "padword", "update_cron.sh")
-    path = os.path.join(settings.BASE_DIR, "update_cron.sh")
-    #print("{} {} {} {} {}".format(path, hour, minute, function, project_uuid))
-    print("{} {} {} {} {} {} {}".format(path, hour, minute, function, project_uuid, settings.BASE_DIR, settings.SYSPATH))
-    print(subprocess.run(["{} {} {} {} {} {} {}".format(path, hour, minute, function, project_uuid, settings.BASE_DIR, settings.SYSPATH)], shell=True))
-
 
