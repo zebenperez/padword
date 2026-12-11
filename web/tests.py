@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.contrib import messages
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group, User
+from django.contrib.sessions.models import Session
 from django.db import IntegrityError
 from django.http import HttpResponse
 from django.test import Client, SimpleTestCase, TestCase, override_settings
@@ -13,6 +14,7 @@ from django.utils import timezone
 
 from bookings.models import FormInstance
 from guest.models import Guest, KeyCode, Notification
+from padword.commons import create_obj_str, get_or_none_str
 from padword.cron_jobs import read_cron_jobs, update_cron
 
 from .models import Company, Menu, Project, ProjectLockUser, ProjectUser
@@ -36,10 +38,14 @@ class AutosaveAuthModelTests(SimpleTestCase):
                 self.assertEqual(response.status_code, 401)
 
     @patch('django.contrib.auth.middleware.get_user', return_value=User(username='editor'))
-    def test_generic_autosave_routes_reject_auth_models(self, _get_user):
+    def test_generic_autosave_routes_reject_auth_and_session_models(self, _get_user):
+        models = (
+            'auth.User', 'auth.Group', 'auth.Permission', 'sessions.Session', 'sessions.session',
+            'admin.LogEntry', 'authtoken.Token', 'contenttypes.ContentType', 'token_blacklist.OutstandingToken',
+        )
         for method, path in self.routes:
             send = getattr(self.client, method)
-            for model_name in ('auth.User', 'auth.Group', 'auth.Permission'):
+            for model_name in models:
                 with self.subTest(path=path, model_name=model_name):
                     response = send(path, {'model_name': model_name})
                     self.assertEqual(response.status_code, 403)
@@ -241,6 +247,51 @@ class ProjectObjectAccessTests(TestCase):
     def test_guest_room_and_lock_must_belong_to_same_project(self):
         self.assertTrue(self.guest.can_open_lock(self.lock))
         self.assertFalse(self.guest.can_open_lock(self.other_lock))
+
+
+class GenericModelProtectionTests(SimpleTestCase):
+    @patch('web.auto_delete.get_object_or_404')
+    def test_autoremove_rejects_auth_and_sessions_before_object_lookup(self, lookup):
+        models = (
+            'auth.User', 'auth.Group', 'auth.Permission', 'auth.User_groups',
+            'auth.User_user_permissions', 'auth.Group_permissions', 'sessions.Session',
+        )
+        users = (User(username='editor'), User(username='admin', is_superuser=True))
+        url = reverse('autoremove_obj')
+        for user in users:
+            with patch('django.contrib.auth.middleware.get_user', return_value=user):
+                for model_name in models:
+                    with self.subTest(user=user, model_name=model_name):
+                        response = self.client.post(url, {'model_name': model_name, 'obj_id': '1'})
+                        self.assertEqual(response.status_code, 400)
+        lookup.assert_not_called()
+
+    @patch('padword.commons.apps.get_model')
+    def test_generic_helpers_never_resolve_session_models(self, get_model):
+        for app in ('sessions', ' SESSIONS '):
+            with self.subTest(app=app):
+                self.assertIsNone(get_or_none_str(app, 'Session', 'test'))
+                self.assertIsNone(create_obj_str(app, 'session'))
+        get_model.assert_not_called()
+
+
+class DjangoSessionLifecycleTests(TestCase):
+    def test_user_lookup_for_related_fields_remains_available(self):
+        user = User.objects.create_user(username='project-manager')
+        self.assertEqual(get_or_none_str('auth', 'User', user.pk), user)
+
+    def test_project_selection_and_logout_use_normal_django_sessions(self):
+        user = User.objects.create_user(username='session-test', is_superuser=True)
+        self.client.force_login(user)
+        key = self.client.session.session_key
+
+        response = self.client.get(reverse('set-project', args=['test-project']))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.session['project'], 'test-project')
+        self.assertTrue(Session.objects.filter(pk=key).exists())
+
+        self.client.post(reverse('auth_logout'))
+        self.assertFalse(Session.objects.filter(pk=key).exists())
 
 
 class DownloadLogTests(SimpleTestCase):

@@ -3,7 +3,9 @@ import json
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
-from padword.commons import get_or_none_str, set_obj_field, show_exc, create_obj_str
+from padword.commons import (
+    create_obj_str, get_or_none_str, is_protected_generic_target, set_obj_field, show_exc,
+)
 from padword.decorators import ajax_login_required
 from padword.project_autosave import authorize_project_autosave
 
@@ -15,10 +17,8 @@ from padword.project_autosave import authorize_project_autosave
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app.strip().casefold() in {
-            "auth", "admin", "sessions", "authtoken", "contenttypes", "token_blacklist",
-        }:
-            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Autosave is not allowed for authentication or session models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
 
@@ -61,10 +61,8 @@ def autosave_field(request):
 def autosave_fields(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app.strip().casefold() in {
-            "auth", "admin", "sessions", "authtoken", "contenttypes", "token_blacklist",
-        }:
-            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Autosave is not allowed for authentication or session models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"] if "obj_id" in request.GET else ""
 
