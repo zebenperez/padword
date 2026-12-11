@@ -1,6 +1,6 @@
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
-from padword.commons import get_or_none_str, set_obj_field, show_exc, create_obj_str
+from padword.commons import get_or_none_str, set_obj_field, show_exc, create_obj_str, is_protected_generic_target
 from padword.decorators import ajax_login_required, is_project_manager_admin
 
 #import logging
@@ -11,8 +11,8 @@ from padword.decorators import ajax_login_required, is_project_manager_admin
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app == "auth":
-            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Autosave is not allowed for authentication or session models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
 
@@ -52,8 +52,8 @@ def autosave_field(request):
 def autosave_fields(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app == "auth":
-            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Autosave is not allowed for authentication or session models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"] if "obj_id" in request.GET else ""
 
@@ -76,10 +76,12 @@ def autosave_fields(request):
         print(show_exc(e))
         return HttpResponse("Not saved, some error is happened!")
 
-#@login_required
+@ajax_login_required
 def autoremove_obj(request):
     try:
         app = request.GET["model_name"].split(".")[0]
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Deletion is not allowed for authentication or session models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
 

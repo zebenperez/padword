@@ -5,12 +5,13 @@ from unittest.mock import patch
 from django.contrib import messages
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group, User
+from django.contrib.sessions.models import Session
 from django.db import IntegrityError
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from padword.commons import update_cron
+from padword.commons import create_obj_str, get_or_none_str, update_cron
 
 from .models import Menu, Project, ProjectUser
 
@@ -32,13 +33,78 @@ class AutosaveAuthModelTests(SimpleTestCase):
                 self.assertEqual(response.status_code, 401)
 
     @patch('django.contrib.auth.middleware.get_user', return_value=User(username='editor'))
-    def test_generic_autosave_routes_reject_auth_models(self, _get_user):
+    def test_generic_autosave_routes_reject_auth_and_session_models(self, _get_user):
         for method, path in self.routes:
             send = getattr(self.client, method)
-            for model_name in ('auth.User', 'auth.Group', 'auth.Permission'):
+            for model_name in ('auth.User', 'auth.Group', 'auth.Permission', 'sessions.Session', 'sessions.session'):
                 with self.subTest(path=path, model_name=model_name):
                     response = send(path, {'model_name': model_name})
                     self.assertEqual(response.status_code, 403)
+
+
+class GenericModelProtectionTests(SimpleTestCase):
+    def test_autoremove_requires_login_before_model_lookup(self):
+        for app in ('web', 'contents', 'pwa'):
+            path = f'/{app}/autoremove_obj/'
+            for model_name in ('web.Menu', 'auth.User', 'sessions.Session'):
+                with self.subTest(path=path, model_name=model_name):
+                    response = self.client.get(path, {'model_name': model_name, 'obj_id': '1'})
+                    self.assertEqual(response.status_code, 401)
+
+    def test_autoremove_rejects_auth_and_sessions_before_object_lookup(self):
+        models = (
+            'auth.User', 'auth.Group', 'auth.Permission', 'auth.User_groups',
+            'auth.User_user_permissions', 'auth.Group_permissions', 'sessions.Session',
+        )
+        users = (User(username='editor'), User(username='admin', is_superuser=True))
+        for app in ('web', 'contents', 'pwa'):
+            path = f'/{app}/autoremove_obj/'
+            for user in users:
+                with patch('django.contrib.auth.middleware.get_user', return_value=user):
+                    for model_name in models:
+                        with self.subTest(path=path, user=user, model_name=model_name):
+                            response = self.client.get(path, {'model_name': model_name, 'obj_id': '1'})
+                            self.assertEqual(response.status_code, 403)
+
+    @patch('padword.commons.apps.get_model')
+    def test_generic_helpers_never_resolve_session_models(self, get_model):
+        self.assertIsNone(get_or_none_str('sessions', 'Session', 'test'))
+        self.assertIsNone(create_obj_str('sessions', 'session'))
+        get_model.assert_not_called()
+
+
+class DjangoSessionLifecycleTests(TestCase):
+    def test_autoremove_only_deletes_allowed_objects_after_login(self):
+        admin = User.objects.create_user(username='menu-admin', is_superuser=True)
+        for app in ('web', 'contents', 'pwa'):
+            with self.subTest(app=app):
+                client = Client()
+                menu = Menu.objects.create(name='Temporary menu')
+                path = f'/{app}/autoremove_obj/'
+                data = {'model_name': 'web.Menu', 'obj_id': menu.pk}
+                self.assertEqual(client.get(path, data).status_code, 401)
+                self.assertTrue(Menu.objects.filter(pk=menu.pk).exists())
+
+                client.force_login(admin)
+                self.assertEqual(client.get(path, data).status_code, 200)
+                self.assertFalse(Menu.objects.filter(pk=menu.pk).exists())
+
+    def test_user_lookup_for_related_fields_remains_available(self):
+        user = User.objects.create_user(username='project-manager')
+        self.assertEqual(get_or_none_str('auth', 'User', user.pk), user)
+
+    def test_project_selection_and_logout_use_normal_django_sessions(self):
+        user = User.objects.create_user(username='session-test', is_superuser=True)
+        self.client.force_login(user)
+        key = self.client.session.session_key
+
+        response = self.client.get(reverse('set-project', args=['test-project']))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.session['project'], 'test-project')
+        self.assertTrue(Session.objects.filter(pk=key).exists())
+
+        self.client.post(reverse('auth_logout'))
+        self.assertFalse(Session.objects.filter(pk=key).exists())
 
 
 class DownloadLogTests(SimpleTestCase):

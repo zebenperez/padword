@@ -1,7 +1,7 @@
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
-from padword.commons import get_or_none_str, set_obj_field, show_exc, get_or_none
+from padword.commons import get_or_none_str, set_obj_field, show_exc, get_or_none, is_protected_generic_target
 from padword.decorators import ajax_login_required
 from .models import Category, Item
 import json, time
@@ -14,8 +14,8 @@ import json, time
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
-        if app == "auth":
-            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Autosave is not allowed for authentication or session models.")
         model = request.GET["model_name"].split(".")[1]
         if model == "category":
             return (category_autosave_field(request))
@@ -58,8 +58,8 @@ def autosave_field(request):
 def autosave_field_post(request):
     try:
         app = request.POST["model_name"].split(".")[0]
-        if app == "auth":
-            return HttpResponseForbidden("Autosave is not allowed for authentication models.")
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Autosave is not allowed for authentication or session models.")
         model = request.POST["model_name"].split(".")[1]
         if model == "category":
             return (category_autosave_field(request))
@@ -134,10 +134,12 @@ def category_autosave_field(request):
         print(show_exc(e))
         return HttpResponse(show_exc(e))
 
-#@login_required
+@ajax_login_required
 def autoremove_obj(request):
     try:
         app = request.GET["model_name"].split(".")[0]
+        if is_protected_generic_target(app):
+            return HttpResponseForbidden("Deletion is not allowed for authentication or session models.")
         model = request.GET["model_name"].split(".")[1]
         obj_id = request.GET["obj_id"]
 

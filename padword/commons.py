@@ -37,7 +37,19 @@ def get_or_none(model, value, field="pk"):
     except Exception as e:
         return None
 
+def is_session_app(app_name):
+    # Session data belongs to Django's session backend, never to generic editors.
+    return app_name.casefold() == 'sessions'
+
+
+def is_protected_generic_target(app_name):
+    # Other models may reference users, but generic views must not edit or delete them.
+    return app_name.casefold() == 'auth' or is_session_app(app_name)
+
+
 def get_or_none_str(app_name, model_name, value, field="pk"):
+    if is_session_app(app_name):
+        return None
     try:
         model = apps.get_model(app_name, model_name)
         if not getattr(model, 'allow_generic_edits', True):
@@ -49,6 +61,8 @@ def get_or_none_str(app_name, model_name, value, field="pk"):
         return None
 
 def create_obj_str(app_name, model_name):
+    if is_session_app(app_name):
+        return None
     try:
         model = apps.get_model(app_name, model_name)
         if not getattr(model, 'allow_generic_edits', True):
