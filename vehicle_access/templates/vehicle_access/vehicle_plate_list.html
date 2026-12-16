@@ -26,7 +26,6 @@
             <div class="mat-sub">{{ project.name }}</div>
         </div>
         <div class="mat-head-actions">
-            <a class="mat-head-link" href="{{ plate_types_url }}">{% trans "Tipos de matrícula" %}</a>
             {% if can_change_project %}
                 <a class="mat-head-link" href="{% url 'vehicle_access:admin-projects' %}">{% trans "Cambiar proyecto" %}</a>
             {% endif %}

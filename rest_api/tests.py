@@ -146,8 +146,6 @@ class GuestBookingDateTests(APITestCase):
 
     def test_rejects_dates_that_violate_the_booking_window(self):
         cases = [
-            ('13:59', '15:00', 'Check-in must be after the request time.'),
-            ('14:00', '15:00', 'Check-in must be after the request time.'),
             ('14:01', '13:59', 'Check-out must be after the request time.'),
             ('14:01', '14:00', 'Check-out must be after the request time.'),
             ('14:02', '14:01', 'Check-out must be after check-in.'),
@@ -162,6 +160,31 @@ class GuestBookingDateTests(APITestCase):
 
         self.assertFalse(Guest.objects.exists())
         self.add_key_code.assert_not_called()
+
+    def test_rejects_check_in_more_than_five_minutes_before_request(self):
+        response = self.create_guest(
+            '2026-12-14 13:55', '2026-12-14 15:00',
+            requested_at=self.requested_at.replace(second=1),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['msg'], 'Check-in cannot be more than 5 minutes before the request time.')
+        self.assertFalse(Guest.objects.exists())
+        self.add_key_code.assert_not_called()
+
+    def test_accepts_check_in_up_to_five_minutes_before_request(self):
+        cases = [
+            ('13:55', self.requested_at),
+            ('14:00', self.requested_at.replace(second=1)),
+        ]
+        for check_in, requested_at in cases:
+            with self.subTest(check_in=check_in, requested_at=requested_at):
+                response = self.create_guest(
+                    f'2026-12-14 {check_in}', '2026-12-14 15:00', requested_at=requested_at,
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+                self.assertTrue(Guest.objects.filter(UUID=response.data['UUID']).exists())
 
     def test_accepts_dates_strictly_in_the_future(self):
         response = self.create_guest('2026-12-14 14:01', '2026-12-14 14:02')
@@ -183,11 +206,11 @@ class GuestBookingDateTests(APITestCase):
     def test_handles_a_negative_fractional_project_offset(self):
         Project.objects.filter(pk=self.project.pk).update(time_zone='-04:50')
 
-        response = self.create_guest('2026-12-14 09:30', '2026-12-14 10:00')
+        response = self.create_guest('2026-12-14 09:24', '2026-12-14 10:00')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['msg'], 'Check-in must be after the request time.')
+        self.assertEqual(response.data['msg'], 'Check-in cannot be more than 5 minutes before the request time.')
 
-        response = self.create_guest('2026-12-14 09:31', '2026-12-14 10:00')
+        response = self.create_guest('2026-12-14 09:25', '2026-12-14 10:00')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
     def test_rejects_ambiguous_and_nonexistent_local_times(self):
@@ -214,7 +237,7 @@ class GuestBookingDateTests(APITestCase):
             check_out=datetime(2026, 12, 14, 16, tzinfo=timezone.utc),
         )
         cases = [
-            ('check_in', '2026-12-14 14:00', 'Check-in must be after the request time.'),
+            ('check_in', '2026-12-14 13:54', 'Check-in cannot be more than 5 minutes before the request time.'),
             ('check_out', '2026-12-14 14:00', 'Check-out must be after the request time.'),
             ('check_out', '2026-12-14 15:00', 'Check-out must be after check-in.'),
             ('check_in', '2026-12-14 17:00', 'Check-out must be after check-in.'),
@@ -237,6 +260,12 @@ class GuestBookingDateTests(APITestCase):
         self.assertEqual(guest.check_in, datetime(2026, 12, 14, 15, tzinfo=timezone.utc))
         self.assertEqual(guest.check_out, datetime(2026, 12, 14, 17, tzinfo=timezone.utc))
 
+        response = self.update_guest(guest, check_in='2026-12-14 13:55')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        guest.refresh_from_db()
+        self.assertEqual(guest.check_in, datetime(2026, 12, 14, 13, 55, tzinfo=timezone.utc))
+
     def test_update_validates_dates_in_the_destination_room_before_changing_it(self):
         Room.objects.create(number='202', project_uuid=self.project.uuid, time_zone_name='Europe/Madrid')
         guest = Guest.objects.create(
@@ -245,10 +274,10 @@ class GuestBookingDateTests(APITestCase):
             check_out=datetime(2026, 12, 14, 18, tzinfo=timezone.utc),
         )
         with patch.object(Guest, 'change_room') as change_room:
-            response = self.update_guest(guest, room='202', check_in='2026-12-14 15:00')
+            response = self.update_guest(guest, room='202', check_in='2026-12-14 14:54')
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['msg'], 'Check-in must be after the request time.')
+        self.assertEqual(response.data['msg'], 'Check-in cannot be more than 5 minutes before the request time.')
         change_room.assert_not_called()
 
     def test_update_allows_other_changes_when_booking_dates_stay_the_same(self):

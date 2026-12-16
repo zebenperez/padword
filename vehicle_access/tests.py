@@ -69,6 +69,55 @@ class PlateTypeAvailabilityTests(TestCase):
             vehicle_plate.full_clean()
 
 
+class PlateTypeManagementTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.project = Project.objects.create(uuid=str(uuid.uuid4()), name="Proyecto")
+        cls.admin = User.objects.create_user(username="plate-admin")
+        cls.admin.groups.add(Group.objects.create(name="admins"))
+        cls.operator = User.objects.create_user(username="plate-operator")
+        cls.operator.groups.add(Group.objects.create(name="projects"))
+        ProjectUser.objects.create(username=cls.operator.username, project_uuid=cls.project.uuid)
+        cls.supervisor = User.objects.create_user(username="plate-supervisor")
+        cls.supervisor.groups.add(Group.objects.create(name="project_manager_admin"))
+        cls.superuser = User.objects.create_user(username="plate-superuser", is_superuser=True)
+
+    def setUp(self):
+        self.details_url = reverse("project-details", args=[self.project.pk, "plate-types"])
+        self.manage_url = reverse("project-plate-type-manage")
+        self.create_data = {"project_id": self.project.pk, "action": "create", "name": "Diario"}
+
+    def test_admin_can_create_a_type_from_the_project_tab(self):
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(self.details_url), 'id="plate-types"')
+
+        response = self.client.post(self.manage_url, self.create_data)
+
+        self.assertRedirects(response, self.details_url, fetch_redirect_response=False)
+        self.assertTrue(PlateType.objects.filter(project=self.project, name="Diario").exists())
+
+    def test_other_roles_cannot_create_project_types(self):
+        for user, status_code in ((self.operator, 302), (self.supervisor, 403), (self.superuser, 403)):
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                self.assertEqual(self.client.post(self.manage_url, self.create_data).status_code, status_code)
+
+        self.assertFalse(PlateType.objects.filter(project=self.project).exists())
+        self.assertNotContains(self.client.get(self.details_url), 'id="plate-types"')
+
+    def test_vehicle_access_does_not_expose_type_management(self):
+        self.client.force_login(self.operator)
+        plate_list_url = reverse("vehicle_access:vehicle-plates")
+        self.assertNotContains(self.client.get(plate_list_url), "Tipos de matrícula")
+        self.assertIn(self.client.post(f"{plate_list_url}types/", self.create_data).status_code, (404, 405))
+
+        self.client.force_login(self.admin)
+        admin_list_url = reverse("vehicle_access:admin-vehicle-plates", args=[self.project.uuid])
+        self.assertNotContains(self.client.get(admin_list_url), "Tipos de matrícula")
+        self.assertEqual(self.client.post(f"{admin_list_url}types/", self.create_data).status_code, 404)
+        self.assertFalse(PlateType.objects.filter(project=self.project).exists())
+
+
 class VehiclePlatePaginationTests(TestCase):
     @classmethod
     def setUpTestData(cls):

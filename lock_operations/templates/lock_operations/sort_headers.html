@@ -1,0 +1,8 @@
+{% for header in headers %}
+  <th scope="col"{% if header.order %} aria-sort="{{ header.order }}"{% endif %}>
+    <a class="lo-sort-link" href="{{ header.url }}{{ target }}">
+      {{ header.label }}
+      <i class="fas {% if header.order == 'ascending' %}fa-sort-up{% elif header.order == 'descending' %}fa-sort-down{% else %}fa-sort{% endif %}" aria-hidden="true"></i>
+    </a>
+  </th>
+{% endfor %}

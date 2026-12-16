@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -84,6 +85,16 @@ class LockIncident(models.Model):
 
     def __str__(self):
         return '{}: {}'.format(self.get_kind_display(), self.resource_name or self.resource_id)
+
+
+class LockIncidentRead(models.Model):
+    incident = models.ForeignKey(LockIncident, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('user', 'incident'), name='lock_incident_read_user_unique'),
+        ]
 
 
 class LockSyncRun(models.Model):

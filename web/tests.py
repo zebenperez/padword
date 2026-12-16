@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -553,6 +554,27 @@ class ProjectManagerAdminUserTests(TestCase):
         self.client.force_login(self.supervisor)
         self.create_url = reverse('projects-manager-admin-project-user-create', args=[self.project.pk])
         self.users_url = reverse('projects-manager-admin-project-users', args=[self.project.pk])
+
+    def test_share_text_language_links_stay_in_supervisor_workspace(self):
+        share_text = {'ES': 'Entrada', 'EN': 'Entrance', 'FR': 'Entrée', 'DE': 'Eingang'}
+        self.project.used_languages = ','.join(share_text)
+        self.project.save(update_fields=['used_languages'])
+        now = timezone.now()
+        ProjectLockUser.objects.create(
+            project_uuid=self.project.uuid, created=now, last_refresh=now,
+            text_to_share=json.dumps(share_text),
+        )
+        details_url = reverse('projects-manager-admin-details', args=[self.project.pk])
+        project_page = self.client.get(details_url)
+        self.assertTemplateUsed(project_page, 'web/projects-manager-admin/project-details.html')
+
+        for language, text in share_text.items():
+            with self.subTest(language=language):
+                language_url = f'{details_url}?lang={language}'
+                self.assertContains(project_page, f'href="{language_url}"')
+                response = self.client.get(language_url)
+                self.assertContains(response, f'data-lang="{language}"')
+                self.assertContains(response, f'>{text}</textarea>')
 
     def test_creates_user_and_associates_it_with_the_project(self):
         password = 'Example!Password37'

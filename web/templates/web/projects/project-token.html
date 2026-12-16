@@ -19,7 +19,7 @@
                 <label class="label">{% trans "Expiration date" %}:</label>
                 <p class="mb-3">{{user_lock.expire_date|date:"d-m-Y H:i"|default:"--"}}</p>
                 <label class="label">{% trans "Created" %}:</label>
-                <p class="mb-0">{{user_lock.created|date:"d-m-Y H:i"|default:"--"}}</p>
+                <p class="mb-0">{% if user_lock.created.year > 1 %}{{ user_lock.created|date:"d-m-Y H:i" }}{% else %}--{% endif %}</p>
             </div>
         </div>
     </div>

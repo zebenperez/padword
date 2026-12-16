@@ -111,8 +111,8 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
         except pytz.InvalidTimeError:
             return "Check-in and check-out must be valid, unambiguous local times."
 
-        if local_check_in <= requested_at:
-            return "Check-in must be after the request time."
+        if local_check_in < requested_at - timedelta(minutes=5):
+            return "Check-in cannot be more than 5 minutes before the request time."
         if local_check_out <= requested_at:
             return "Check-out must be after the request time."
         if local_check_out <= local_check_in:
@@ -123,8 +123,8 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
         request=GuestCreateRequestSerializer,
         responses={201: GuestSerializer},
         description=(
-            "Crea un huésped. El check-in debe ser posterior a la solicitud y el check-out "
-            "debe ser posterior tanto a la solicitud como al check-in. "
+            "Crea un huésped. Se admite un check-in de hasta 5 minutos antes de la solicitud. "
+            "El check-out debe ser posterior tanto a la solicitud como al check-in. "
             "Se aplica la zona horaria del alojamiento. "
             "`plate_type` es un código definido para el proyecto."
         ),
@@ -231,8 +231,8 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
 
     @extend_schema(
         description=(
-            "Actualiza un huésped. Si cambia alguna fecha, el check-in debe ser posterior "
-            "a la solicitud y el check-out debe ser posterior tanto a la solicitud como al check-in. "
+            "Actualiza un huésped. Si cambia alguna fecha, se admite un check-in de hasta "
+            "5 minutos antes de la solicitud. El check-out debe ser posterior tanto a la solicitud como al check-in. "
             "Se aplica la zona horaria del alojamiento."
         ),
     )

@@ -559,6 +559,10 @@ def project_form(request):
 @group_required("admins")
 def project_details(request, obj_id, current_tab=""):
     obj = get_object_or_404(Project, pk=obj_id)
+    can_manage_plate_types = request.user.groups.filter(name="admins").exists()
+    if current_tab == "plate-types" and not can_manage_plate_types:
+        current_tab = ""
+
     try:
         opening_settings = ProjectGeneralOpening.objects.filter(project=obj).first()
         opening_post = request.method == 'POST' and current_tab == 'general-opening'
@@ -622,6 +626,7 @@ def project_details(request, obj_id, current_tab=""):
             'thirdpart_list': thirdpart_list,
             'guest_type_list': guest_type_list,
             'access_zones': access_zones,
+            'can_manage_plate_types': can_manage_plate_types,
             'global_plate_type_list': global_plate_type_list,
             'project_plate_type_list': project_plate_type_list,
             'opening_form': opening_form,
@@ -904,6 +909,9 @@ def project_regime_remove(request):
 @group_required("admins")
 def project_plate_type_manage(request):
     """Manage types owned by a project; global types are deliberately read-only."""
+    if not request.user.groups.filter(name="admins").exists():
+        return HttpResponseForbidden()
+
     project = get_object_or_404(Project, id=request.POST.get("project_id"))
     action = request.POST.get("action")
 

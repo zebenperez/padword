@@ -55,9 +55,16 @@
 
 <div class="row justify-center m-0 p-0">
     <div class="col-12 d-flex justify-content-end">
+        {% if is_integrations_workspace %}
+            {% url 'projects-integrations-details' obj.id as share_text_url %}
+        {% elif is_project_manager_admin_workspace %}
+            {% url 'projects-manager-admin-details' obj.id as share_text_url %}
+        {% else %}
+            {% url 'projects-manager-details' obj.id as share_text_url %}
+        {% endif %}
         {% for lang in obj.get_languages %}
             <a class="btn btn-{% is_current_lang lang 'primary' 'secondary'%} ms-2 me-2 pointer" 
-                href="{% if is_integrations_workspace %}{% url "projects-integrations-details" obj.id %}{% else %}{% url "projects-manager-details" obj.id %}{% endif %}?lang={{lang}}"> {{lang}}</a>
+                href="{{ share_text_url }}?lang={{ lang|urlencode }}"> {{lang}}</a>
         {%endfor%}
     </div>
 

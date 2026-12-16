@@ -13,7 +13,45 @@
   .lo-card { background:#fff; border:1px solid #e1e9ed; border-radius:12px; box-shadow:0 3px 13px rgba(20,62,83,.05); margin-bottom:20px; overflow:hidden; }.lo-head { align-items:center; border-bottom:1px solid #e8eef1; display:flex; justify-content:space-between; padding:15px 18px; }.lo-head h2 { color:#17364b; font-size:1rem; font-weight:700; margin:0; }.lo-head h2 i { color:#0b7791; margin-right:7px; }.lo-count,.lo-badge { border-radius:999px; display:inline-block; font-size:.73rem; font-weight:700; padding:4px 8px; white-space:nowrap; }.lo-count,.lo-badge.neutral { background:#edf5f7; color:#396070; }.lo-badge.online { background:#e8f7ef; color:#167344; }.lo-badge.offline { background:#fff0ed; color:#c6422d; }
   .lo-incident { align-items:center; border-bottom:1px solid #edf1f3; display:grid; gap:14px; grid-template-columns:42px minmax(130px,1fr) minmax(180px,2fr) auto; padding:13px 18px; }.lo-incident:last-child { border:0; }.lo-incident-icon { align-items:center; background:#fff0ed; border-radius:50%; color:#d94c32; display:flex; height:34px; justify-content:center; width:34px; }.lo-incident-icon.warn { background:#fff5df; color:#cb7900; }.lo-resource,.lo-name { display:block; font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.lo-message { color:#627580; font-size:.84rem; }.lo-time { color:#83929b; font-size:.76rem; text-align:right; white-space:nowrap; }.lo-empty { color:#6d7f8b; padding:25px 18px; text-align:center; text-decoration:none!important; }.lo-empty i { color:#49a779; font-size:1.3rem; margin-right:7px; }
   .lo-columns { display:grid; gap:20px; grid-template-columns:minmax(0,1.4fr) minmax(340px,.9fr); }.lo-table-wrap { overflow-x:auto; }.lo-table { border-collapse:collapse; margin:0; table-layout:fixed; width:100%; }.lo-table th { background:#f7fafb; color:#637683; font-size:.72rem; font-weight:700; letter-spacing:.04em; padding:11px 16px; text-align:left; text-transform:uppercase; }.lo-table td { border-top:1px solid #edf1f3; color:#28495b; font-size:.86rem; padding:13px 16px; vertical-align:middle; }.lo-battery { align-items:center; display:flex; gap:8px; min-width:105px; }.lo-track { background:#e8eff1; border-radius:8px; height:7px; overflow:hidden; width:58px; }.lo-fill { background:#33a374; border-radius:inherit; height:100%; }.lo-fill.low { background:#e59a16; }.lo-fill.critical { background:#dd5740; }.lo-muted { color:#758690; font-size:.8rem; text-decoration:none!important; }
-  @media(max-width:980px){.lo-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.lo-columns{grid-template-columns:1fr}.lo-incident{grid-template-columns:42px minmax(0,1fr) auto}.lo-message{grid-column:2/-1}.lo-time{grid-column:3;grid-row:1}}@media(max-width:600px){.lo{padding:18px 14px 28px}.lo-hero{align-items:flex-start;flex-direction:column;gap:17px;padding:20px}.lo-metrics{gap:9px}.lo-metric{min-height:85px;padding:12px}.lo-metric-icon{display:none}.lo-incident{grid-template-columns:34px minmax(0,1fr);padding:12px}.lo-time,.lo-message{grid-column:2;grid-row:auto;text-align:left}.lo-table{min-width:570px}}
+  .lo-metric, .lo-metric:hover, .lo-metric:focus { text-decoration:none; }
+  .lo-metric:hover, .lo-metric[aria-current="true"] { background:#f7fbfc; border-color:#0b7189; }
+  .lo-metric-arrow { align-self:center; color:#0b7189; font-size:.8rem; margin-left:auto; }
+  .lo-detail { scroll-margin-top:6rem; }
+  .lo-detail:target, .lo-detail:focus-visible, .lo-metric:focus-visible { outline:2px solid #0b7189; outline-offset:3px; }
+  .lo-head { flex-wrap:wrap; gap:8px; }
+  .lo-head-actions { align-items:center; display:flex; flex-wrap:wrap; gap:8px; }
+  .lo-show-all { color:#075e73; font-size:.8rem; font-weight:700; }
+  .lo-sort-link { align-items:center; color:inherit; display:inline-flex; gap:5px; text-decoration:none; }
+  .lo-sort-link:hover, .lo-sort-link:focus-visible, .lo-table th[aria-sort] .lo-sort-link { color:#075e73; }
+  .lo-sort-link:hover, .lo-sort-link:focus-visible { text-decoration:underline; }
+  .lo-incident { background:#f9fafb; scroll-margin-top:6rem; }
+  .lo-incident.unread { background:#ebf5fa; }
+  .lo-incident:target { outline:none; }
+  .lo-incident-meta { align-items:flex-end; display:flex; flex-direction:column; gap:5px; }
+  .lo-incident-action { align-items:center; display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; margin:0; }
+  .lo-badge.unread { background:#dceff5; color:#075e73; }
+  .lo-read-button { background:#fff; border:1px solid #cbdde4; border-radius:6px; color:#075e73; font-size:.78rem; font-weight:700; padding:5px 8px; }
+  .lo-read-button:hover { background:#eef7fa; border-color:#0b7189; }
+  .lo-read-button:focus-visible { outline:2px solid #0b7189; outline-offset:2px; }
+  @media(max-width:980px) {
+    .lo-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .lo-columns { grid-template-columns:1fr; }
+    .lo-incident { grid-template-columns:42px minmax(0,1fr) auto; }
+    .lo-message { grid-column:2/-1; }
+    .lo-incident-meta { grid-column:3; grid-row:1; }
+  }
+  @media(max-width:600px) {
+    .lo { padding:18px 14px 28px; }
+    .lo-hero { align-items:flex-start; flex-direction:column; gap:17px; padding:20px; }
+    .lo-metrics { gap:9px; }
+    .lo-metric { min-height:85px; padding:12px; }
+    .lo-metric-icon { display:none; }
+    .lo-incident { grid-template-columns:34px minmax(0,1fr); padding:12px; }
+    .lo-message,.lo-incident-meta { grid-column:2; grid-row:auto; text-align:left; }
+    .lo-incident-meta { align-items:flex-start; }
+    .lo-incident-action { justify-content:flex-start; }
+    .lo-table { min-width:570px; }
+  }
 </style>
 {% endblock extrahead %}
 
@@ -22,9 +60,145 @@
 <main class="lo">
   <section class="lo-hero"><div class="lo-title"><div class="lo-title-icon"><i class="fas fa-shield-alt"></i></div><div><h1>Operaciones de cerraduras</h1><p class="lo-subtitle">{{ project.name }} · Supervisión Padword en modo consulta</p></div></div><form method="post" action="{% url 'lock-operations-synchronize' %}">{% csrf_token %}<input type="hidden" name="project_uuid" value="{{ configuration.project_uuid }}"><button class="lo-sync" type="submit"><i class="fas fa-sync-alt"></i> Sincronizar ahora</button></form></section>
   {% if last_run %}<div class="lo-meta"><i class="far fa-clock"></i> Última sincronización: {{ last_run.finished_at|default:last_run.started_at }}{% if last_run.status == 'error' %} · {{ last_run.error_message }}{% endif %}</div>{% endif %}
-  <section class="lo-metrics"><div class="lo-metric {% if incidents %}danger{% endif %}"><div class="lo-metric-icon"><i class="fas fa-exclamation-triangle"></i></div><div><div class="lo-label">Alertas activas</div><div class="lo-value">{{ incidents|length }}</div></div></div><div class="lo-metric {% if low_battery_count %}warn{% endif %}"><div class="lo-metric-icon"><i class="fas fa-battery-quarter"></i></div><div><div class="lo-label">Batería baja</div><div class="lo-value">{{ low_battery_count }}</div></div></div><div class="lo-metric"><div class="lo-metric-icon"><i class="fas fa-door-closed"></i></div><div><div class="lo-label">Cerraduras</div><div class="lo-value">{{ locks|length }}</div></div></div><div class="lo-metric {% if gateways_offline_count %}danger{% endif %}"><div class="lo-metric-icon"><i class="fas fa-wifi"></i></div><div><div class="lo-label">Gateways conectados</div><div class="lo-value">{{ gateways_online_count }} <span class="lo-muted">/ {{ gateways|length }}</span></div></div></div></section>
-  <section class="lo-card"><div class="lo-head"><h2><i class="fas fa-bell"></i> Notificaciones</h2><span class="lo-count">{{ incidents|length }} activas</span></div>{% for incident in incidents %}<article class="lo-incident"><div class="lo-incident-icon {% if incident.kind == 'low_battery' %}warn{% endif %}"><i class="fas {% if incident.kind == 'low_battery' %}fa-battery-quarter{% elif incident.kind == 'gateway_offline' %}fa-wifi{% else %}fa-sync-alt{% endif %}"></i></div><div class="lo-resource" title="{{ incident.resource_name }}">{{ incident.resource_name }}</div><div class="lo-message">{{ incident.get_kind_display }} · {{ incident.message }}</div><time class="lo-time">{{ incident.last_detected_at|date:"d/m/Y H:i" }}</time></article>{% empty %}<div class="lo-empty"><i class="fas fa-check-circle"></i> No hay incidencias activas.</div>{% endfor %}</section>
-  <section class="lo-columns"><div class="lo-card"><div class="lo-head"><h2><i class="fas fa-door-closed"></i> Cerraduras</h2><span class="lo-count">{{ locks|length }} registradas</span></div><div class="lo-table-wrap"><table class="lo-table"><thead><tr><th style="width:42%">Nombre</th><th style="width:23%">Batería</th><th style="width:18%">Gateway</th><th style="width:17%">Actualizada</th></tr></thead><tbody>{% for lock in locks %}<tr><td><span class="lo-name" title="{{ lock.alias|default:lock.name }}">{{ lock.alias|default:lock.name }}</span></td><td>{% if lock.battery_level != None %}<div class="lo-battery"><div class="lo-track"><div class="lo-fill {% if lock.battery_level <= 10 %}critical{% elif lock.battery_level <= configuration.battery_low_threshold %}low{% endif %}" style="width:{{ lock.battery_level }}%"></div></div><strong>{{ lock.battery_level }}%</strong></div>{% else %}<span class="lo-muted">Sin dato</span>{% endif %}</td><td>{% if lock.has_gateway %}<span class="lo-badge online">Con gateway</span>{% elif lock.has_gateway == False %}<span class="lo-badge neutral">Sin gateway</span>{% else %}<span class="lo-muted">—</span>{% endif %}</td><td class="lo-muted">{{ lock.observed_at|date:"d/m H:i" }}</td></tr>{% empty %}<tr><td colspan="4" class="lo-empty">Aún no hay datos. Pulsa “Sincronizar ahora”.</td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="lo-card"><div class="lo-head"><h2><i class="fas fa-broadcast-tower"></i> Gateways</h2><span class="lo-count">{{ gateways_online_count }} conectados</span></div><div class="lo-table-wrap"><table class="lo-table"><thead><tr><th>Nombre</th><th>Estado</th><th>Cerraduras</th></tr></thead><tbody>{% for gateway in gateways %}<tr><td><span class="lo-name" title="{{ gateway.name }}">{{ gateway.name }}</span></td><td>{% if gateway.is_online %}<span class="lo-badge online">Conectado</span>{% elif gateway.is_online == False %}<span class="lo-badge offline">Desconectado</span>{% else %}<span class="lo-badge neutral">Sin dato</span>{% endif %}</td><td>{{ gateway.lock_count }}</td></tr>{% empty %}<tr><td colspan="3" class="lo-empty">Aún no hay datos.</td></tr>{% endfor %}</tbody></table></div></div></section>
+  <nav class="lo-metrics" aria-label="Detalles de operaciones de cerraduras">
+    <a class="lo-metric {% if incidents %}danger{% endif %}" href="#alertas-activas">
+      <div class="lo-metric-icon"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i></div>
+      <div><div class="lo-label">Alertas activas</div><div class="lo-value">{{ incidents|length }}</div></div>
+      <i class="fas fa-chevron-right lo-metric-arrow" aria-hidden="true"></i>
+    </a>
+    <a class="lo-metric {% if low_battery_count %}warn{% endif %}"
+       href="{% if not show_low_battery %}{{ dashboard_url }}&amp;detail=low-battery{% endif %}#cerraduras"
+       {% if show_low_battery %}aria-current="true"{% endif %}>
+      <div class="lo-metric-icon"><i class="fas fa-battery-quarter" aria-hidden="true"></i></div>
+      <div><div class="lo-label">Batería baja</div><div class="lo-value">{{ low_battery_count }}</div></div>
+      <i class="fas fa-chevron-right lo-metric-arrow" aria-hidden="true"></i>
+    </a>
+    <a class="lo-metric" href="{% if show_low_battery %}{{ dashboard_url }}{% endif %}#cerraduras">
+      <div class="lo-metric-icon"><i class="fas fa-door-closed" aria-hidden="true"></i></div>
+      <div><div class="lo-label">Cerraduras</div><div class="lo-value">{{ locks_count }}</div></div>
+      <i class="fas fa-chevron-right lo-metric-arrow" aria-hidden="true"></i>
+    </a>
+    <a class="lo-metric {% if has_offline_gateways %}danger{% endif %}"
+       href="{% if not show_online_gateways %}{{ dashboard_url }}&amp;detail=online-gateways{% endif %}#gateways"
+       {% if show_online_gateways %}aria-current="true"{% endif %}>
+      <div class="lo-metric-icon"><i class="fas fa-wifi" aria-hidden="true"></i></div>
+      <div><div class="lo-label">Gateways conectados</div><div class="lo-value">{{ gateways_online_count }} <span class="lo-muted">/ {{ gateways_count }}</span></div></div>
+      <i class="fas fa-chevron-right lo-metric-arrow" aria-hidden="true"></i>
+    </a>
+  </nav>
+
+  <section class="lo-card lo-detail" id="alertas-activas" aria-labelledby="lo-alertas-titulo" tabindex="-1">
+    <div class="lo-head">
+      <h2 id="lo-alertas-titulo"><i class="fas fa-bell" aria-hidden="true"></i> Notificaciones</h2>
+      <div class="lo-head-actions">
+        <span class="lo-count">{{ incidents|length }} activas</span>
+        <span class="lo-count">{{ unread_incident_count }} sin leer</span>
+      </div>
+    </div>
+    {% for incident in incidents %}
+      <article class="lo-incident{% if not incident.is_read %} unread{% endif %}" id="notificacion-{{ incident.pk }}" tabindex="-1">
+        <div class="lo-incident-icon {% if incident.kind == 'low_battery' %}warn{% endif %}">
+          <i class="fas {% if incident.kind == 'low_battery' %}fa-battery-quarter{% elif incident.kind == 'gateway_offline' %}fa-wifi{% else %}fa-sync-alt{% endif %}" aria-hidden="true"></i>
+        </div>
+        <div class="lo-resource" id="notificacion-recurso-{{ incident.pk }}" title="{{ incident.resource_name }}">{{ incident.resource_name }}</div>
+        <div class="lo-message">{{ incident.get_kind_display }} · {{ incident.message }}</div>
+        <div class="lo-incident-meta">
+          <time class="lo-time">{{ incident.last_detected_at|date:"d/m/Y H:i" }}</time>
+          <form method="post" class="lo-incident-action" action="{% url 'lock-operations-incident-read' incident.pk %}?{{ incident_action_query }}">
+            {% csrf_token %}
+            {% if incident.is_read %}
+              <span class="lo-badge neutral">Leída</span>
+              <button class="lo-read-button" type="submit" name="state" value="unread" aria-describedby="notificacion-recurso-{{ incident.pk }}">Marcar como no leída</button>
+            {% else %}
+              <span class="lo-badge unread">Sin leer</span>
+              <button class="lo-read-button" type="submit" name="state" value="read" aria-describedby="notificacion-recurso-{{ incident.pk }}">Marcar como leída</button>
+            {% endif %}
+          </form>
+        </div>
+      </article>
+    {% empty %}
+      <div class="lo-empty"><i class="fas fa-check-circle" aria-hidden="true"></i> No hay incidencias activas.</div>
+    {% endfor %}
+  </section>
+
+  <div class="lo-columns">
+    <section class="lo-card lo-detail" id="cerraduras" aria-labelledby="lo-cerraduras-titulo" tabindex="-1">
+      <div class="lo-head">
+        <h2 id="lo-cerraduras-titulo"><i class="fas fa-door-closed" aria-hidden="true"></i> {% if show_low_battery %}Cerraduras con batería baja{% else %}Cerraduras{% endif %}</h2>
+        <div class="lo-head-actions">
+          {% if show_low_battery %}
+            <span class="lo-count">{{ low_battery_count }} de {{ locks_count }}</span>
+            <a class="lo-show-all" href="{{ dashboard_url }}#cerraduras">Ver todas las cerraduras</a>
+          {% else %}
+            <span class="lo-count">{{ locks_count }} registradas</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="lo-table-wrap">
+        <table class="lo-table">
+          <colgroup><col style="width:42%"><col style="width:23%"><col style="width:18%"><col style="width:17%"></colgroup>
+          <thead>
+            <tr>
+              {% include 'lock_operations/sort_headers.html' with headers=lock_sort_headers target='#cerraduras' only %}
+              <th scope="col">Actualizada</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lock in locks %}
+              <tr>
+                <td><span class="lo-name" title="{{ lock.alias|default:lock.name }}">{{ lock.alias|default:lock.name }}</span></td>
+                <td>
+                  {% if lock.battery_level != None %}
+                    <div class="lo-battery">
+                      <div class="lo-track"><div class="lo-fill {% if lock.battery_level <= 10 %}critical{% elif lock.battery_level <= configuration.battery_low_threshold %}low{% endif %}" style="width:{{ lock.battery_level }}%"></div></div>
+                      <strong>{{ lock.battery_level }}%</strong>
+                    </div>
+                  {% else %}
+                    <span class="lo-muted">Sin dato</span>
+                  {% endif %}
+                </td>
+                <td>{% if lock.has_gateway %}<span class="lo-badge online">Con gateway</span>{% elif lock.has_gateway == False %}<span class="lo-badge neutral">Sin gateway</span>{% else %}<span class="lo-muted">—</span>{% endif %}</td>
+                <td class="lo-muted">{{ lock.observed_at|date:"d/m H:i" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="lo-empty">{% if show_low_battery %}No hay cerraduras con batería baja.{% else %}Aún no hay datos. Pulsa “Sincronizar ahora”.{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="lo-card lo-detail" id="gateways" aria-labelledby="lo-gateways-titulo" tabindex="-1">
+      <div class="lo-head">
+        <h2 id="lo-gateways-titulo"><i class="fas fa-broadcast-tower" aria-hidden="true"></i> {% if show_online_gateways %}Gateways conectados{% else %}Gateways{% endif %}</h2>
+        <div class="lo-head-actions">
+          <span class="lo-count">{{ gateways_online_count }} conectados</span>
+          {% if show_online_gateways %}
+            <a class="lo-show-all" href="{{ dashboard_url }}#gateways">Ver todos los gateways</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="lo-table-wrap">
+        <table class="lo-table">
+          <thead>
+            <tr>
+              {% include 'lock_operations/sort_headers.html' with headers=gateway_sort_headers target='#gateways' only %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for gateway in gateways %}
+              <tr>
+                <td><span class="lo-name" title="{{ gateway.name }}">{{ gateway.name }}</span></td>
+                <td>{% if gateway.is_online %}<span class="lo-badge online">Conectado</span>{% elif gateway.is_online == False %}<span class="lo-badge offline">Desconectado</span>{% else %}<span class="lo-badge neutral">Sin dato</span>{% endif %}</td>
+                <td>{{ gateway.lock_count }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="3" class="lo-empty">{% if show_online_gateways %}No hay gateways conectados.{% else %}Aún no hay datos.{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </main>
 {% endblock central_content %}

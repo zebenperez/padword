@@ -1,5 +1,6 @@
 *.pyc
 migrations
+!/lock_operations/migrations/
 !web/migrations/
 web/migrations/*
 !web/migrations/0049_projectgeneralopening.py
