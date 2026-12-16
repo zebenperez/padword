@@ -72,15 +72,18 @@ def _plate_page_size(params):
 
 def _plate_sort(params):
     sort = params.get("sort", "plate")
-    return sort if sort.removeprefix("-") in PLATE_SORT_COLUMNS else "plate"
+    column = sort[1:] if sort.startswith("-") else sort
+    return sort if column in PLATE_SORT_COLUMNS else "plate"
 
 
 def _plate_ordering(sort):
-    fields = PLATE_SORT_COLUMNS[sort.removeprefix("-")][1]
+    descending = sort.startswith("-")
+    column = sort[1:] if descending else sort
+    fields = PLATE_SORT_COLUMNS[column][1]
     return [
         OrderBy(
             F(field),
-            descending=sort.startswith("-"),
+            descending=descending,
             nulls_last=True if field in PLATE_NULLABLE_SORT_FIELDS else None,
         )
         for field in fields
