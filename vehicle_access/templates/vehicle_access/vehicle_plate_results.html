@@ -1,0 +1,36 @@
+{% load i18n %}
+<div class="mat-table-wrap">
+    <table class="mat-table" aria-label="{% trans 'Matrículas registradas' %}">
+        <thead>
+            <tr>
+                {% for header in sort_headers %}
+                    <th scope="col"{% if header.order %} aria-sort="{{ header.order }}"{% endif %}>
+                        <a class="mat-sort-link" href="{{ header.url }}">
+                            {{ header.label }}
+                            <i class="fas {% if header.order == 'ascending' %}fa-sort-up{% elif header.order == 'descending' %}fa-sort-down{% else %}fa-sort{% endif %}" aria-hidden="true"></i>
+                            <span class="mat-sr">
+                                {% if header.order == 'ascending' %}{% trans "Ordenar de forma descendente" %}{% else %}{% trans "Ordenar de forma ascendente" %}{% endif %}
+                            </span>
+                        </a>
+                    </th>
+                {% endfor %}
+                <th scope="col" class="mat-actions-heading">{% trans "Acciones" %}</th>
+            </tr>
+        </thead>
+        <tbody id="mat-rows">
+            {% for vehicle_plate, color in vehicle_plate_rows %}
+                {% include 'vehicle_access/vehicle_plate_row.html' %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if not vehicle_plate_rows %}
+    {% if has_plates %}
+        <div class="mat-empty" id="mat-no-results">{% trans "No hay matrículas que coincidan." %}</div>
+    {% else %}
+        <div class="mat-empty" id="mat-no-plates">{% trans "No hay matrículas registradas para este proyecto." %}</div>
+    {% endif %}
+{% endif %}
+<div class="mat-foot">
+    {% include 'foot_paginator.html' with pagination_path=vehicle_plate_list_url pagination_count_id='mat-count' %}
+</div>

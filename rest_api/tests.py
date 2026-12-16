@@ -116,6 +116,156 @@ class GuestByLockTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
+class GuestBookingDateTests(APITestCase):
+    requested_at = datetime(2026, 12, 14, 14, tzinfo=timezone.utc)
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(username='guest-create-dates')
+        cls.project = Project.objects.create(
+            uuid='project-dates', created_at=cls.requested_at, expiration=cls.requested_at,
+        )
+        ProjectUser.objects.create(username=cls.user.username, project_uuid=cls.project.uuid)
+
+    def setUp(self):
+        self.client.force_authenticate(user=self.user)
+        patcher = patch.object(Guest, 'add_all_key_code', return_value='')
+        self.add_key_code = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def create_guest(self, check_in, check_out, requested_at=None):
+        with patch('rest_api.views.timezone.now', return_value=requested_at or self.requested_at):
+            return self.client.post(reverse('guest-list'), {
+                'name': 'Ana', 'language': 'es', 'mobile': '600123456', 'room': '101',
+                'check_in': check_in, 'check_out': check_out,
+            }, format='multipart')
+
+    def update_guest(self, guest, **changes):
+        with patch('rest_api.views.timezone.now', return_value=self.requested_at):
+            return self.client.put(reverse('guest-detail', args=[guest.UUID]), changes, format='multipart')
+
+    def test_rejects_dates_that_violate_the_booking_window(self):
+        cases = [
+            ('13:59', '15:00', 'Check-in must be after the request time.'),
+            ('14:00', '15:00', 'Check-in must be after the request time.'),
+            ('14:01', '13:59', 'Check-out must be after the request time.'),
+            ('14:01', '14:00', 'Check-out must be after the request time.'),
+            ('14:02', '14:01', 'Check-out must be after check-in.'),
+            ('14:01', '14:01', 'Check-out must be after check-in.'),
+        ]
+        for check_in, check_out, message in cases:
+            with self.subTest(check_in=check_in, check_out=check_out):
+                response = self.create_guest(f'2026-12-14 {check_in}', f'2026-12-14 {check_out}')
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data, {'error': 'true', 'msg': message})
+
+        self.assertFalse(Guest.objects.exists())
+        self.add_key_code.assert_not_called()
+
+    def test_accepts_dates_strictly_in_the_future(self):
+        response = self.create_guest('2026-12-14 14:01', '2026-12-14 14:02')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertTrue(Guest.objects.filter(UUID=response.data['UUID']).exists())
+
+    def test_uses_the_project_fixed_offset_and_the_room_timezone_when_set(self):
+        Project.objects.filter(pk=self.project.pk).update(time_zone='+01:00')
+        check_in, check_out = '2026-12-14 14:30', '2026-12-14 15:30'
+
+        response = self.create_guest(check_in, check_out)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        Room.objects.create(number='101', project_uuid=self.project.uuid, time_zone_name='Atlantic/Canary')
+        response = self.create_guest(check_in, check_out)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+    def test_handles_a_negative_fractional_project_offset(self):
+        Project.objects.filter(pk=self.project.pk).update(time_zone='-04:50')
+
+        response = self.create_guest('2026-12-14 09:30', '2026-12-14 10:00')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['msg'], 'Check-in must be after the request time.')
+
+        response = self.create_guest('2026-12-14 09:31', '2026-12-14 10:00')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+    def test_rejects_ambiguous_and_nonexistent_local_times(self):
+        Project.objects.filter(pk=self.project.pk).update(time_zone_name='Europe/Madrid')
+        requested_at = datetime(2026, 3, 28, 12, tzinfo=timezone.utc)
+        cases = [
+            ('2026-03-29 02:30', '2026-03-29 04:00'),
+            ('2026-10-25 01:00', '2026-10-25 02:30'),
+        ]
+        for check_in, check_out in cases:
+            with self.subTest(check_in=check_in, check_out=check_out):
+                response = self.create_guest(check_in, check_out, requested_at=requested_at)
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('unambiguous local times', response.data['msg'])
+
+        self.assertFalse(Guest.objects.exists())
+        self.add_key_code.assert_not_called()
+
+    def test_update_validates_requested_dates_against_the_stored_date(self):
+        guest = Guest.objects.create(
+            UUID='reservation-to-update', project_id=self.project.uuid, name='Ana', room='101',
+            check_in=datetime(2026, 12, 14, 15, tzinfo=timezone.utc),
+            check_out=datetime(2026, 12, 14, 16, tzinfo=timezone.utc),
+        )
+        cases = [
+            ('check_in', '2026-12-14 14:00', 'Check-in must be after the request time.'),
+            ('check_out', '2026-12-14 14:00', 'Check-out must be after the request time.'),
+            ('check_out', '2026-12-14 15:00', 'Check-out must be after check-in.'),
+            ('check_in', '2026-12-14 17:00', 'Check-out must be after check-in.'),
+        ]
+        for field, value, message in cases:
+            with self.subTest(field=field, value=value):
+                response = self.update_guest(guest, name='Otro nombre', **{field: value})
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data, {'error': 'true', 'msg': message})
+
+        guest.refresh_from_db()
+        self.assertEqual(guest.name, 'Ana')
+        self.assertEqual(guest.check_in, datetime(2026, 12, 14, 15, tzinfo=timezone.utc))
+        self.assertEqual(guest.check_out, datetime(2026, 12, 14, 16, tzinfo=timezone.utc))
+
+        response = self.update_guest(guest, check_out='2026-12-14 17:00')
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        guest.refresh_from_db()
+        self.assertEqual(guest.check_in, datetime(2026, 12, 14, 15, tzinfo=timezone.utc))
+        self.assertEqual(guest.check_out, datetime(2026, 12, 14, 17, tzinfo=timezone.utc))
+
+    def test_update_validates_dates_in_the_destination_room_before_changing_it(self):
+        Room.objects.create(number='202', project_uuid=self.project.uuid, time_zone_name='Europe/Madrid')
+        guest = Guest.objects.create(
+            UUID='reservation-to-move', project_id=self.project.uuid, room='101',
+            check_in=datetime(2026, 12, 14, 16, tzinfo=timezone.utc),
+            check_out=datetime(2026, 12, 14, 18, tzinfo=timezone.utc),
+        )
+        with patch.object(Guest, 'change_room') as change_room:
+            response = self.update_guest(guest, room='202', check_in='2026-12-14 15:00')
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['msg'], 'Check-in must be after the request time.')
+        change_room.assert_not_called()
+
+    def test_update_allows_other_changes_when_booking_dates_stay_the_same(self):
+        guest = Guest.objects.create(
+            UUID='reservation-already-started', project_id=self.project.uuid, name='Ana',
+            check_in=datetime(2026, 12, 14, 12, tzinfo=timezone.utc),
+            check_out=datetime(2026, 12, 15, 11, tzinfo=timezone.utc),
+        )
+
+        response = self.update_guest(guest, name='Ana María', check_in='2026-12-14 12:00')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        guest.refresh_from_db()
+        self.assertEqual(guest.name, 'Ana María')
+        self.assertEqual(guest.check_in, datetime(2026, 12, 14, 12, tzinfo=timezone.utc))
+
+
 class GuestVehicleResponseTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -129,7 +279,10 @@ class GuestVehicleResponseTests(APITestCase):
         self.client.force_authenticate(user=self.user)
 
     def test_create_returns_both_plate_fields_after_saving_the_vehicle(self):
-        with patch.object(Guest, 'add_all_key_code', return_value=''):
+        requested_at = datetime(2024, 1, 1, 11, tzinfo=timezone.utc)
+        with patch('rest_api.views.timezone.now', return_value=requested_at), patch.object(
+            Guest, 'add_all_key_code', return_value='',
+        ):
             response = self.client.post(reverse('guest-list'), {
                 'name': 'Ana',
                 'language': 'es',

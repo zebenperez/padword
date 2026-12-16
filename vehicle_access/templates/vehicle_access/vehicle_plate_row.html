@@ -1,0 +1,33 @@
+{% load i18n %}
+<tr class="mat-row{% if is_new %} mat-row-new{% endif %}" data-plate="{{ vehicle_plate.plate_normalized }}" data-type="{{ vehicle_plate.plate_type_id }}">
+    <td>
+        <div class="mat-c-plate">
+            <span class="mat-plate">{{ vehicle_plate.plate }}</span>
+            {% if is_new %}<span class="mat-tag-new">{% trans "Nueva" %}</span>{% endif %}
+        </div>
+    </td>
+    <td>
+        <span class="mat-pill mat-tone-{{ color }}">
+            <span class="mat-dot" aria-hidden="true"></span>{{ vehicle_plate.plate_type.name }}
+        </span>
+    </td>
+    <td class="mat-c-hours">
+        {% include 'vehicle_access/plate_type_hours.html' with plate_type=vehicle_plate.plate_type %}
+    </td>
+    <td>
+        <div class="mat-c-act">
+            {% if can_edit %}
+                <a class="mat-del mat-edit" href="{{ paginated_url }}&amp;edit={{ vehicle_plate.id }}#mat-editor"
+                   data-edit="{{ vehicle_plate.id }}" aria-label="{% blocktrans with plate=vehicle_plate.plate %}Editar {{ plate }}{% endblocktrans %}">
+                    <i class="fas fa-pen" aria-hidden="true"></i>
+                </a>
+            {% endif %}
+            <form method="post" action="{% if admin_mode %}{% url 'vehicle_access:admin-vehicle-plate-remove' project.uuid vehicle_plate.id %}{% else %}{% url 'vehicle_access:vehicle-plate-remove' vehicle_plate.id %}{% endif %}{{ page_query }}">
+                {% csrf_token %}
+                <button class="mat-del" type="submit" aria-label="{% blocktrans with plate=vehicle_plate.plate %}Eliminar {{ plate }}{% endblocktrans %}">
+                    <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                </button>
+            </form>
+        </div>
+    </td>
+</tr>

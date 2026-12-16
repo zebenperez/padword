@@ -13,7 +13,7 @@ class VehiclePlateForm(forms.ModelForm):
             )
 
     def clean_plate(self):
-        plate = self.cleaned_data["plate"]
+        plate = self.cleaned_data["plate"].upper()
         plate_normalized = normalize_plate(plate)
         if not plate_normalized:
             raise forms.ValidationError("Introduce una matrícula válida.")
@@ -29,12 +29,12 @@ class VehiclePlateForm(forms.ModelForm):
         widgets = {
             "plate": forms.TextInput(
                 attrs={
-                    "class": "form-control",
+                    "class": "mat-field mat-plate-input",
                     "placeholder": "Ej. 1234 ABC",
                     "autocomplete": "off",
+                    "aria-describedby": "mat-plate-error",
                 }
             ),
-            "plate_type": forms.Select(attrs={"class": "form-control"}),
         }
 
 

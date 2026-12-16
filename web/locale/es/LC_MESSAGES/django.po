@@ -31,7 +31,7 @@ msgstr "Abrir con  app"
 
 #: web/lock_lib.py:271 web/templates/web/locks/record-type.html:6
 msgid "Unlock by passcode"
-msgstr "Contraseña TTLock"
+msgstr "Contraseña del dispositivo"
 
 #: web/lock_lib.py:273 web/templates/web/locks/record-type.html:8
 msgid "Rise the lock"
@@ -87,7 +87,7 @@ msgstr "Huella dactilar"
 
 #: web/lock_lib.py:299 web/templates/web/locks/record-type.html:34
 msgid "Lock by passcode"
-msgstr "Contraseña TTLock"
+msgstr "Contraseña del dispositivo"
 
 #: web/lock_lib.py:301 web/templates/web/locks/record-type.html:36
 msgid "Lock by IC card"
@@ -909,7 +909,7 @@ msgstr ""
 #: web/templates/web/projects-locks/lock-all-records.html:21
 #: web/templates/web/rooms/lock-details-records.html:12
 msgid "Lock date"
-msgstr "Nombre TTLock"
+msgstr "Fecha registrada por el dispositivo"
 
 #: web/models_lock.py:423
 msgid "Electric quantity"
@@ -1297,8 +1297,8 @@ msgid "Serial"
 msgstr "Serie"
 
 #: web/templates/web/ekeys/ekey-list.html:7
-msgid "TTLock eKeys"
-msgstr "Usuarios TTLock"
+msgid "Device eKeys"
+msgstr "Llaves digitales del dispositivo"
 
 #: web/templates/web/ekeys/ekey-list.html:13
 msgid "eKey"
@@ -1306,7 +1306,7 @@ msgstr "eKeys"
 
 #: web/templates/web/ekeys/ekey-list.html:14
 msgid "Lock Name"
-msgstr "Nombre TTLock"
+msgstr "Nombre del dispositivo"
 
 #: web/templates/web/ekeys/ekey-list.html:15
 #: web/templates/web/keycards/keycards-list.html:12
@@ -1981,8 +1981,8 @@ msgid "New lock group"
 msgstr "Nuevo grupo de cerraduras"
 
 #: web/templates/web/locks-groups/lock-group-list.html:7
-msgid "TTLock Groups"
-msgstr "Grupo de TTLock"
+msgid "Device groups"
+msgstr "Grupos de dispositivos"
 
 #: web/templates/web/locks-groups/lock-group-list.html:34
 #: web/templates/web/locks/lock-add-group.html:4
@@ -1990,12 +1990,12 @@ msgid "Add Group"
 msgstr "Añadir grupo"
 
 #: web/templates/web/locks-groups/lock-group-list.html:43
-msgid "TTLock Name"
-msgstr "Nombre TTLock"
+msgid "Device name"
+msgstr "Nombre del dispositivo"
 
 #: web/templates/web/locks-groups/lock-group-list.html:44
-msgid "TTLock Id"
-msgstr "Id TTLock"
+msgid "Device ID"
+msgstr "ID del dispositivo"
 
 #: web/templates/web/locks-groups/lock-group-list.html:46
 #: web/templates/web/projects-manager/rooms-form.html:18
@@ -2014,20 +2014,12 @@ msgid "New lock user"
 msgstr "Nuevo usuario de la cerradura"
 
 #: web/templates/web/locks-users/lock-user-list.html:7
-msgid "TTLock Users"
-msgstr "Usuarios TTLock"
+msgid "Device users"
+msgstr "Usuarios del dispositivo"
 
 #: web/templates/web/locks-users/lock-user-list.html:30
 msgid "Add User"
 msgstr "Añadir usuario"
-
-#: web/templates/web/locks-users/lock-user-list.html:39
-msgid "TTLock username"
-msgstr "Nombre de usuario de TTLock"
-
-#: web/templates/web/locks-users/lock-user-list.html:40
-msgid "TTLock password"
-msgstr "Contraseña TTLock"
 
 #: web/templates/web/locks/lock-add-group.html:10
 msgid "Select"
@@ -2235,19 +2227,31 @@ msgstr ""
 msgid "Tokens"
 msgstr "Token"
 
+#: web/templates/web/locks-users/lock-user-list.html:39
 #: web/templates/web/projects-admin/project-form-token.html:6
 #: web/templates/web/projects-locks/project-form-main.html:77
 #: web/templates/web/projects-manager/project-form-locks.html:24
+#: web/templates/web/projects-satadmin/project-form-token.html:6
+#: web/templates/web/projects-subadmin/project-form-token.html:6
+msgid "Device username"
+msgstr "Nombre de usuario del dispositivo"
+
 #: web/templates/web/projects-manager/project-form-token.html:6
-#: web/templates/web/projects/project-form-locks.html:29
+#: web/templates/web/projects/project-form-locks.html:5
 msgid "TTLock Username"
 msgstr "Nombre de usuario TTLock"
 
+#: web/templates/web/locks-users/lock-user-list.html:40
 #: web/templates/web/projects-admin/project-form-token.html:7
 #: web/templates/web/projects-locks/project-form-main.html:81
 #: web/templates/web/projects-manager/project-form-locks.html:25
+#: web/templates/web/projects-satadmin/project-form-token.html:7
+#: web/templates/web/projects-subadmin/project-form-token.html:7
+msgid "Device password"
+msgstr "Contraseña del dispositivo"
+
 #: web/templates/web/projects-manager/project-form-token.html:7
-#: web/templates/web/projects/project-form-locks.html:30
+#: web/templates/web/projects/project-form-locks.html:6
 msgid "TTLock Password"
 msgstr "Contraseña TTLock"
 

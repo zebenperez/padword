@@ -1,3 +1,5 @@
+import re
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
@@ -33,14 +35,25 @@ def _configuration_for_request(request):
     return configuration
 
 
+def _display_sync_message(message):
+    message = re.sub(r'\btoken TTLock\b', 'token de dispositivo', message, flags=re.IGNORECASE)
+    return re.sub(r'\bTTLock\b', 'Dispositivo', message, flags=re.IGNORECASE)
+
+
 @login_required
 def dashboard(request):
     configuration = _configuration_for_request(request)
     locks = LockStatusSnapshot.objects.filter(project_uuid=configuration.project_uuid)
     gateways = GatewayStatusSnapshot.objects.filter(project_uuid=configuration.project_uuid)
-    incidents = LockIncident.objects.filter(
+    incidents = list(LockIncident.objects.filter(
         project_uuid=configuration.project_uuid, status=LockIncident.OPEN
-    )
+    ))
+    for incident in incidents:
+        incident.message = _display_sync_message(incident.message)
+    last_run = LockSyncRun.objects.filter(project_uuid=configuration.project_uuid).first()
+    if last_run:
+        last_run.error_message = _display_sync_message(last_run.error_message)
+
     context = {
         'configuration': configuration,
         'project': Project.objects.filter(uuid=configuration.project_uuid).first(),
@@ -52,7 +65,7 @@ def dashboard(request):
         ).count(),
         'gateways_online_count': gateways.filter(is_online=True).count(),
         'gateways_offline_count': gateways.filter(is_online=False).count(),
-        'last_run': LockSyncRun.objects.filter(project_uuid=configuration.project_uuid).first(),
+        'last_run': last_run,
     }
     return render(request, 'lock_operations/dashboard.html', context)
 
@@ -65,7 +78,7 @@ def synchronize(request):
     if run.status == LockSyncRun.SUCCESS:
         messages.success(request, 'Estado de cerraduras sincronizado.')
     else:
-        messages.error(request, 'No se pudo sincronizar: {}'.format(run.error_message))
+        messages.error(request, 'No se pudo sincronizar: {}'.format(_display_sync_message(run.error_message)))
     return redirect('{}?{}'.format(
         reverse('lock-operations-dashboard'),
         urlencode({'project_uuid': configuration.project_uuid}),

@@ -47,7 +47,7 @@
         </div>
     {% elif opening_job.status == 'success' %}
         <div class="alert {% if opening_job.result.failed %}alert-warning{% else %}alert-success{% endif %} m-2" role="status">
-            {% blocktrans with succeeded=opening_job.result.succeeded failed=opening_job.result.failed %}Apertura general terminada. Órdenes confirmadas por TTLock: {{ succeeded }}. Órdenes fallidas: {{ failed }}.{% endblocktrans %}
+            {% blocktrans with succeeded=opening_job.result.succeeded failed=opening_job.result.failed %}Apertura general terminada. Órdenes confirmadas para los dispositivos: {{ succeeded }}. Órdenes fallidas: {{ failed }}.{% endblocktrans %}
         </div>
     {% endif %}
     <div id="lock-list">{% include "web/locks-by-project/lock-list.html" %}</div>

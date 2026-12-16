@@ -1,0 +1,7 @@
+{% spaceless %}
+    {% if plate_type.ini_hour or plate_type.end_hour %}
+        <span>{{ plate_type.ini_hour|time:"H:i"|default:"—" }}–{{ plate_type.end_hour|time:"H:i"|default:"—" }}</span>
+    {% else %}
+        —
+    {% endif %}
+{% endspaceless %}

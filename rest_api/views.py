@@ -42,6 +42,8 @@ from connector.libstripe import ShStripe
 from datetime import datetime, timedelta, date, time
 
 import logging
+import pytz
+
 logger = logging.getLogger(__name__)
 
 
@@ -91,13 +93,45 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
         pu = ProjectUser.objects.get(username=self.request.user.username)
         return Guest.objects.get(UUID=guest_uuid, project_id=pu.project_uuid)
 
+    def _booking_date_error(self, *, project_id, room_number, check_in, check_out, requested_at):
+        project = Project.objects.filter(uuid=project_id).first() or Project()
+        room = Room.objects.filter(project_uuid=project_id, number=room_number).first()
+        timezone_name = (room and room.time_zone_name) or project.time_zone_name
+        if timezone_name:
+            booking_timezone = pytz.timezone(timezone_name)
+        else:
+            # Project offsets encode fractions of an hour, so +05:50 means UTC+05:30.
+            offset_hours = float((project.time_zone or "+00:00").replace(":", "."))
+            booking_timezone = pytz.FixedOffset(round(offset_hours * 60))
+
+        # Guest dates store local clock times even when Django supplies a timezone on read.
+        try:
+            local_check_in = booking_timezone.localize(check_in.replace(tzinfo=None), is_dst=None)
+            local_check_out = booking_timezone.localize(check_out.replace(tzinfo=None), is_dst=None)
+        except pytz.InvalidTimeError:
+            return "Check-in and check-out must be valid, unambiguous local times."
+
+        if local_check_in <= requested_at:
+            return "Check-in must be after the request time."
+        if local_check_out <= requested_at:
+            return "Check-out must be after the request time."
+        if local_check_out <= local_check_in:
+            return "Check-out must be after check-in."
+        return None
+
     @extend_schema(
         request=GuestCreateRequestSerializer,
         responses={201: GuestSerializer},
-        description="Crea un huésped. `plate_type` es un código definido para el proyecto.",
+        description=(
+            "Crea un huésped. El check-in debe ser posterior a la solicitud y el check-out "
+            "debe ser posterior tanto a la solicitud como al check-in. "
+            "Se aplica la zona horaria del alojamiento. "
+            "`plate_type` es un código definido para el proyecto."
+        ),
     )
     def create(self, request):
         try:
+            requested_at = timezone.now()
             pu = ProjectUser.objects.get(username=self.request.user.username)
             data = {
                 "UUID": new_ui_slug(Guest, "UUID"),
@@ -112,6 +146,17 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
                 "check_out": datetime.strptime(request.POST.get('check_out', ""), "%Y-%m-%d %H:%M"),
                 "project_id": pu.project_uuid,
             }
+
+            date_error = self._booking_date_error(
+                project_id=pu.project_uuid, room_number=data["room"],
+                check_in=data["check_in"], check_out=data["check_out"], requested_at=requested_at,
+            )
+            if date_error:
+                return Response(
+                    data={'error': 'true', 'msg': date_error},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             #print(data)
             lock_code = request.POST.get("lock_code", "")
             # ``plates`` is kept for backwards compatibility.  New clients can
@@ -184,8 +229,16 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Response(data={'error': 'true', 'msg': 'Bad request!'}, status=status.HTTP_400_BAD_REQUEST)
 
+    @extend_schema(
+        description=(
+            "Actualiza un huésped. Si cambia alguna fecha, el check-in debe ser posterior "
+            "a la solicitud y el check-out debe ser posterior tanto a la solicitud como al check-in. "
+            "Se aplica la zona horaria del alojamiento."
+        ),
+    )
     def update(self, request, pk=None):
         try:
+            requested_at = timezone.now()
             guest = self.get_project_guest(pk)
             update_dates = False
             update_codes = False
@@ -214,8 +267,21 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
             if "check_out" in request.POST and request.POST["check_out"] != datetime.strftime(guest.check_out, "%Y-%m-%d %H:%M"):
                 guest.check_out = datetime.strptime(request.POST["check_out"], "%Y-%m-%d %H:%M")
                 update_dates = True
-            if "room" in request.POST and request.POST["room"] != guest.room:
-                guest.change_room(request.POST["room"])
+
+            room_number = request.POST.get("room", guest.room)
+            if update_dates:
+                date_error = self._booking_date_error(
+                    project_id=guest.project_id, room_number=room_number,
+                    check_in=guest.check_in, check_out=guest.check_out, requested_at=requested_at,
+                )
+                if date_error:
+                    return Response(
+                        data={'error': 'true', 'msg': date_error},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            if room_number != guest.room:
+                guest.change_room(room_number)
                 #guest.change_sensibo_devices(request.POST["room"])
             guest.save()
 
