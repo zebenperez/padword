@@ -1,11 +1,13 @@
 {% load i18n padword_tags %}
 
 <div class="card">
-    <div class="card-header toggle-main text-center pointer" data-toggle="card-add-code" data-action="2"> {% trans "Add Master Code" %} / {% trans "Master Card" %}</div>
+    <div class="card-header toggle-main text-center text-uppercase pointer" data-toggle="card-add-code" data-action="2">
+        {% trans "Create Master Code" %} / {% trans "Create Master Card" %}
+    </div>
     <div class="card-body hide" id="card-add-code">
         <div id="div-form" class="special-form">
             <div class="row">
-                <div class="col-12 mt-1"><span>{%trans "Fill in the information below and press the save button"%}:</span></div>
+                <div class="col-12 mt-1"><span>{% trans "Fill in the fields and press Create." %}</span></div>
                 <div class="col-6 mt-3 pt-1 small"> 
                     <input type="radio" class="set-hidden" name="radio_code" value="2" data-id="action" checked/> {% trans "Code" %} 
                 </div>
@@ -34,7 +36,7 @@
                 </div>
                 <div class="col-12 mt-3 text-center">
                     <button class="btn btn-primary mt-2 saveform w-100" data-form="form-actions" data-target="locks-content">
-                        <i class="fas fa-plus"></i> {% trans "Save" %}</button> 
+                        <i class="fas fa-plus"></i> {% trans "Create" %}</button>
                 </div>
             </div>
         </div>
@@ -46,7 +48,7 @@
         const lockCheckboxes = $('#form-actions #main-table tbody input[type="checkbox"]');
 
         if (!lockCheckboxes.filter(':checked').length) {
-            if (!confirm('No hay cerraduras seleccionadas. ¿Quieres seleccionar todas las cerraduras antes de guardar?')) {
+            if (!confirm('No hay cerraduras seleccionadas. ¿Quieres seleccionar todas las cerraduras para continuar?')) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 return false;

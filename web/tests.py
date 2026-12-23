@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -20,6 +21,71 @@ from padword.cron_jobs import read_cron_jobs, update_cron
 
 from .models import Company, Menu, Project, ProjectLockUser, ProjectUser
 from .models_lock import Lock
+from .ttlock import TTlockAPIError
+
+
+class GatewayTokenErrorTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        now = timezone.now()
+        cls.project = Project.objects.create(
+            name='Gateway project', uuid='gateway-project', created_at=now, expiration=now,
+        )
+        cls.admin = User.objects.create_user(username='gateway-admin')
+        cls.admin.groups.add(Group.objects.create(name='admins'))
+        cls.project_user = User.objects.create_user(username='gateway-user')
+        cls.project_user.groups.add(Group.objects.create(name='projects'))
+        ProjectUser.objects.create(username=cls.project_user.username, project_uuid=cls.project.uuid)
+
+    def test_expired_token_links_admin_to_lock_settings(self):
+        self.client.force_login(self.admin)
+        url = reverse('gateways-by-project', args=[self.project.pk])
+        error = TTlockAPIError(10004, 'invalid grant')
+        with patch.object(Project, 'gateway_list', side_effect=error):
+            response = self.client.get(url)
+
+        settings_url = reverse('project-details', args=[self.project.pk, 'locks'])
+        self.assertTemplateUsed(response, 'web/gateways/token-error.html')
+        self.assertContains(response, f'href="{settings_url}"', status_code=502)
+        self.assertNotContains(response, 'invalid grant', status_code=502)
+
+    def test_revoked_token_tells_project_user_to_contact_admin(self):
+        self.client.force_login(self.project_user)
+        url = reverse('gateways-by-project2')
+        error = TTlockAPIError(10004, 'invalid grant')
+        with patch.object(Project, 'gateway_list', return_value=[{'gatewayId': 11}]):
+            with patch.object(Project, 'gateway_lock_list', side_effect=error):
+                response = self.client.get(url)
+
+        settings_url = reverse('project-details', args=[self.project.pk, 'locks'])
+        self.assertContains(response, 'Pide a un administrador de Padword', status_code=502)
+        self.assertNotContains(response, f'href="{settings_url}"', status_code=502)
+
+
+class ProjectLockUserTokenTests(SimpleTestCase):
+    def test_new_token_expiration_starts_at_issuance(self):
+        now = timezone.now()
+        user = ProjectLockUser(last_refresh=now - timedelta(days=100))
+        token = {'access_token': 'access', 'refresh_token': 'refresh', 'uid': '1', 'expires_in': 7776000}
+
+        with patch('web.models.ShLock.get_token', return_value=token):
+            with patch('web.models.timezone.now', return_value=now), patch.object(user, 'save') as save:
+                user.get_token()
+
+        save.assert_called_once_with()
+        self.assertEqual(user.created, now)
+        self.assertEqual(user.expire_date, now + timedelta(seconds=token['expires_in']))
+
+    def test_failed_issuance_preserves_existing_token(self):
+        user = ProjectLockUser(token='existing')
+        error = TTlockAPIError(10007, 'invalid account')
+        with patch('web.models.ShLock.get_token', return_value=error), patch.object(user, 'save') as save:
+            with self.assertRaises(TTlockAPIError) as raised:
+                user.get_token()
+
+        self.assertIs(raised.exception, error)
+        self.assertEqual(user.token, 'existing')
+        save.assert_not_called()
 
 
 class AutosaveAuthModelTests(SimpleTestCase):
@@ -202,10 +268,32 @@ class ProjectObjectAccessTests(TestCase):
         self.assertEqual(self.client.post(url, {'obj_id': self.other_lock.pk}).status_code, 200)
         open_lock.assert_called_once_with(self.other_lock)
 
+    @patch('web.models_lock.Lock.set_code', autospec=True)
+    def test_select_all_submits_master_code_to_both_project_locks(self, set_code):
+        second_lock = Lock.objects.create(
+            uuid='scope-second-lock', project_uuid=self.project.uuid, last_update=timezone.now(),
+        )
+        response = self.client.post(reverse('lock-set-action-by-project'), {
+            'action': '2', 'code': '123456', 'name': 'Test code',
+            'ini_date': '2026-12-23', 'end_date': '2026-12-30',
+            'ch_0': 'on', f'ch_{self.lock.pk}': 'on', f'ch_{second_lock.pk}': 'on',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'web/locks-by-project/locks-content.html')
+        self.assertCountEqual(
+            [operation.args[0] for operation in set_code.call_args_list], [self.lock, second_lock],
+        )
+        for operation in set_code.call_args_list:
+            self.assertEqual(operation.args[1], '123456')
+
+        page = self.client.get(reverse('locks-by-project2'))
+        self.assertContains(page, 'id="check-all"')
+        self.assertNotContains(page, 'name="ch_0"')
+
     @patch('web.models_lock.Lock.set_code')
     def test_mixed_project_batch_is_rejected_before_acting(self, set_code):
         response = self.client.post(reverse('lock-set-action-by-project'), {
-            'action': '2', f'ch_{self.lock.pk}': '1', f'ch_{self.other_lock.pk}': '1',
+            'action': '2', 'ch_0': 'on', f'ch_{self.lock.pk}': '1', f'ch_{self.other_lock.pk}': '1',
         })
         self.assertEqual(response.status_code, 404)
         set_code.assert_not_called()

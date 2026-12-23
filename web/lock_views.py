@@ -38,9 +38,10 @@ def _active_lock_or_404(request):
 
 
 def _selected_locks(request, project):
+    # Older forms submit the select-all checkbox as ch_0.
     return [
         object_or_404(Lock, key[3:], project_uuid=project.uuid)
-        for key in request.POST if key.startswith('ch_')
+        for key in request.POST if key.startswith('ch_') and key != 'ch_0'
     ]
 
 

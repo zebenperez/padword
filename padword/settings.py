@@ -214,6 +214,13 @@ except Exception:
 CLOUDBEDS_WEBHOOK_SECRET = os.environ.get('CLOUDBEDS_WEBHOOK_SECRET', CLOUDBEDS_WEBHOOK_SECRET)
 CLOUDBEDS_CLIENT_ID = os.environ.get('CLOUDBEDS_CLIENT_ID', CLOUDBEDS_CLIENT_ID)
 
+PADWORD_LOCK_TASKS_WEBHOOK_URL = os.environ.get(
+    'PADWORD_LOCK_TASKS_WEBHOOK_URL', globals().get('PADWORD_LOCK_TASKS_WEBHOOK_URL', ''),
+)
+PADWORD_LOCK_TASKS_WEBHOOK_SECRET = os.environ.get(
+    'PADWORD_LOCK_TASKS_WEBHOOK_SECRET', globals().get('PADWORD_LOCK_TASKS_WEBHOOK_SECRET', ''),
+)
+
 try:
     with open(os.path.join(BASE_DIR, 'padword', 'cron_settings.py'), 'rb') as cron_settings_file:
         CRONJOBS = read_cron_jobs(cron_settings_file.read())

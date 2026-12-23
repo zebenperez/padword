@@ -988,11 +988,14 @@ msgid "Room number"
 msgstr "Número de tarjeta"
 
 #: web/templates/web/boxes-by-project/box-form.html:46
-#: web/templates/web/locks-by-project/lock-add-code.html:10
 #: web/templates/web/locks-cron/lock-add-task.html:8
-#: web/templates/web/locks/lock-add-code.html:8
 msgid "Fill in the information below and press the save button"
 msgstr "Rellena la información de abajo y presiona guardar"
+
+#: web/templates/web/locks-by-project/lock-add-code.html:10
+#: web/templates/web/locks/lock-add-code.html:10
+msgid "Fill in the fields and press Create."
+msgstr "Rellena los campos y pulsa Crear."
 
 #: web/templates/web/boxes-by-project/box-form.html:51
 #, fuzzy
@@ -1045,11 +1048,9 @@ msgstr "Número de tarjeta"
 #: web/templates/web/companies/company-form.html:45
 #: web/templates/web/devices/device-form.html:108
 #: web/templates/web/keycards/keycard-form.html:44
-#: web/templates/web/locks-by-project/lock-add-code.html:39
 #: web/templates/web/locks-cron/lock-add-task.html:37
 #: web/templates/web/locks-groups/lock-group-form.html:35
 #: web/templates/web/locks-users/lock-user-form.html:32
-#: web/templates/web/locks/lock-add-code.html:37
 #: web/templates/web/locks/lock-add-group.html:16
 #: web/templates/web/locks/lock-form.html:100
 #: web/templates/web/projects-admin/project-details.html:12
@@ -1067,6 +1068,11 @@ msgstr "Número de tarjeta"
 #: web/templates/web/rooms/room-multiple.html:67
 msgid "Save"
 msgstr "Guardar"
+
+#: web/templates/web/locks-by-project/lock-add-code.html:39
+#: web/templates/web/locks/lock-add-code.html:39
+msgid "Create"
+msgstr "Crear"
 
 #: web/templates/web/boxes-by-project/boxes.html:12
 msgid "Caja fuerte"
@@ -1464,10 +1470,18 @@ msgid "Add Code for Group"
 msgstr "Añadir grupo"
 
 #: web/templates/web/keycards/keycards-add-header.html:7
-#: web/templates/web/locks-by-project/lock-add-code.html:5
-#: web/templates/web/locks/lock-add-code.html:4
 msgid "Add Master Code"
 msgstr "Añadir código maestro"
+
+#: web/templates/web/locks-by-project/lock-add-code.html:5
+#: web/templates/web/locks/lock-add-code.html:5
+msgid "Create Master Code"
+msgstr "Crear código maestro"
+
+#: web/templates/web/locks-by-project/lock-add-code.html:5
+#: web/templates/web/locks/lock-add-code.html:5
+msgid "Create Master Card"
+msgstr "Crear tarjeta maestra"
 
 #: web/templates/web/keycards/keycards-add-header.html:9
 #, fuzzy
@@ -1653,9 +1667,7 @@ msgstr "Tarjetas de acceso"
 msgid "Add Multiple Cards"
 msgstr "Añadir código maestro"
 
-#: web/templates/web/locks-by-project/lock-add-code.html:5
 #: web/templates/web/locks-by-project/lock-remove-code.html:5
-#: web/templates/web/locks/lock-add-code.html:4
 #: web/templates/web/locks/lock-remove-code.html:4
 msgid "Master Card"
 msgstr "Añadir tarjeta maestra"

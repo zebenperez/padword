@@ -1,4 +1,4 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from guest.background_jobs import process_pending_jobs, run_background_job
 from guest.models import BackgroundJob
@@ -16,6 +16,8 @@ class Command(BaseCommand):
 
         if job_id is not None:
             job = BackgroundJob.objects.get(pk=job_id)
+            if job.job_type == BackgroundJob.TYPE_LOCK_TASKS:
+                raise CommandError("Lock tasks are processed by process_lock_tasks.")
             run_background_job(job)
             job.refresh_from_db()
             self.stdout.write(

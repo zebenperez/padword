@@ -55,7 +55,7 @@
     <table class="table table-striped table-hover" id="main-table">
         <thead>
             <tr class="small tablesorter-headerRow">
-                <th><input type="checkbox" name="ch_0" id="check-all"/></th>
+                <th><input type="checkbox" id="check-all" aria-label="{% trans 'Seleccionar todas las cerraduras' %}"/></th>
                 <th> {% trans 'UUID' %} <i class="fas fa-sort"></i> </th>
                 <th> {% trans 'Lock Alias' %} <i class="fas fa-sort"></i> </th>
                 <th> {% trans 'Project' %} <i class="fas fa-sort"></i> </th>
@@ -81,7 +81,9 @@
 <script>
     $("#main-table").tablesorter();
     $('#items-counter').html('{{items|length}}');
-    $('#check-all').click(function(){ $('input:checkbox').not(this).prop('checked', this.checked); });
+    $('#check-all').on('change', function() {
+        $(this).closest('table').find('tbody input:checkbox[name^="ch_"]').prop('checked', this.checked);
+    });
     $(document).ready(function(){$(window).keydown(function(event){if(event.keyCode == 13){event.preventDefault();return false;}});});
     {%comment%}
     $(".load-row").each(function(){

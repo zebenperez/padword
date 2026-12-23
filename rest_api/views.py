@@ -1,9 +1,13 @@
+from urllib.request import parse_http_list
+from uuid import UUID
+
 from rest_framework import viewsets, permissions, status
+from rest_framework.authentication import TokenAuthentication
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.exceptions import PermissionDenied
-from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema, extend_schema_view
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema, extend_schema_view
 from .logging import RequestIPLoggingMixin
 
 from django.db import transaction
@@ -20,11 +24,14 @@ from .schema_serializers import (
     GuestCreateRequestSerializer,
     GuestListQuerySerializer,
     GuestNotFoundSerializer,
+    LockTasksAcceptedSerializer,
+    LockTasksResultSerializer,
     RoomCreateRequestSerializer,
 )
 
 from guest.models import BackgroundJob, Guest, GuestCar, Regime, GuestRegime, GuestType
 from guest.background_jobs import create_close_bands_job
+from guest.lock_tasks_jobs import format_lock_tasks_report, queue_lock_tasks
 from guest.wristband_models import Wristband, WristbandAccess, WristbandAccessPoint, WristbandAccessZone, WristbandType
 from bookings.models import GuestUser, Form
 #from web.models import ProjectUser, Lock, Room
@@ -111,8 +118,10 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
         except pytz.InvalidTimeError:
             return "Check-in and check-out must be valid, unambiguous local times."
 
-        if local_check_in < requested_at - timedelta(minutes=5):
-            return "Check-in cannot be more than 5 minutes before the request time."
+        grace_minutes = project.check_in_grace_minutes
+        if grace_minutes != -1 and requested_at - local_check_in > timedelta(minutes=grace_minutes):
+            unit = "minute" if grace_minutes == 1 else "minutes"
+            return f"Check-in cannot be more than {grace_minutes} {unit} before the request time."
         if local_check_out <= requested_at:
             return "Check-out must be after the request time."
         if local_check_out <= local_check_in:
@@ -123,7 +132,8 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
         request=GuestCreateRequestSerializer,
         responses={201: GuestSerializer},
         description=(
-            "Crea un huésped. Se admite un check-in de hasta 5 minutos antes de la solicitud. "
+            "Crea un huésped. El margen de check-in anterior a la solicitud se configura por proyecto "
+            "(5 minutos por defecto, -1 para quitar el límite). "
             "El check-out debe ser posterior tanto a la solicitud como al check-in. "
             "Se aplica la zona horaria del alojamiento. "
             "`plate_type` es un código definido para el proyecto."
@@ -231,8 +241,9 @@ class GuestViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
 
     @extend_schema(
         description=(
-            "Actualiza un huésped. Si cambia alguna fecha, se admite un check-in de hasta "
-            "5 minutos antes de la solicitud. El check-out debe ser posterior tanto a la solicitud como al check-in. "
+            "Actualiza un huésped. Si cambia alguna fecha, se aplica el margen de check-in configurado "
+            "en el proyecto (5 minutos por defecto, -1 para quitar el límite). "
+            "El check-out debe ser posterior tanto a la solicitud como al check-in. "
             "Se aplica la zona horaria del alojamiento."
         ),
     )
@@ -1124,6 +1135,54 @@ class LockViewSet(RequestIPLoggingMixin, viewsets.ModelViewSet):
         except Exception as e:
             logger.error("[{}]: \"{}\"".format(self.request.user, str(e)))
             return Response({"error": 'true', 'msg': 'Bad request!'})
+
+    @extend_schema(
+        request=None,
+        responses={200: LockTasksResultSerializer, 202: LockTasksAcceptedSerializer},
+        parameters=[
+            OpenApiParameter('Prefer', str, OpenApiParameter.HEADER, description='Usa respond-async para encolar el trabajo.'),
+            OpenApiParameter('Idempotency-Key', UUID, OpenApiParameter.HEADER, description='UUID con guiones, obligatorio con respond-async.'),
+        ],
+        description="Ejecuta las tareas pendientes de cerraduras del proyecto asociado al token.",
+    )
+    @action(detail=False, methods=['post'], authentication_classes=[TokenAuthentication])
+    def run_tasks(self, request):
+        if not request.user.groups.filter(name='api').exists():
+            raise PermissionDenied("Se requiere una cuenta de API.")
+        try:
+            membership = ProjectUser.objects.get(username=request.user.username)
+        except (ProjectUser.DoesNotExist, ProjectUser.MultipleObjectsReturned):
+            raise PermissionDenied("La cuenta de API debe estar asociada a un único proyecto.")
+        if not membership.project_uuid:
+            raise PermissionDenied("La cuenta de API debe estar asociada a un proyecto.")
+        if request.body:
+            raise ValidationError({'detail': 'Envía la petición sin cuerpo. El token identifica el proyecto.'})
+
+        preferences = parse_http_list(request.headers.get('Prefer', ''))
+        if any(preference.partition(';')[0].strip().lower() == 'respond-async' for preference in preferences):
+            request_id_text = request.headers.get('Idempotency-Key', '').strip()
+            try:
+                request_id = UUID(request_id_text)
+                if str(request_id) != request_id_text.lower():
+                    raise ValueError
+            except ValueError:
+                raise ValidationError({'Idempotency-Key': 'Indica un UUID válido con guiones.'})
+            if not Project.objects.filter(uuid=membership.project_uuid).exists():
+                raise NotFound("El proyecto asociado a la cuenta de API no existe.")
+            accepted_id = queue_lock_tasks(membership.project_uuid, request.user.get_username(), request_id, request_id_text)
+            return Response({'request_id': accepted_id}, status=status.HTTP_202_ACCEPTED)
+
+        from connector.cron import locks_tasks_schedule
+
+        report = []
+        try:
+            summary = locks_tasks_schedule(membership.project_uuid, task_report=report)
+        except Project.DoesNotExist:
+            raise NotFound("El proyecto asociado a la cuenta de API no existe.")
+        logger.info("[%s] Lock tasks for %s: %s", request.user, membership.project_uuid, summary)
+        if summary['failed'] and report:
+            summary['report'] = format_lock_tasks_report(report)
+        return Response(summary)
 
     @action(detail=False, methods=['post'])
     def refresh_tokens(self, request):

@@ -1,16 +1,185 @@
 from datetime import datetime, time, timezone
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from guest.models import Guest
+from guest.lock_tasks_jobs import run_lock_tasks_job
+from guest.models import BackgroundJob, Guest
 from vehicle_access.models import PlateType
 from web.models import Project, ProjectUser, Room
-from web.models_lock import Lock
+from web.models_lock import Lock, LockCron
+from web.ttlock import TTlockAPIError
+
+
+class LockTasksScheduleTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        now = datetime(2026, 12, 17, tzinfo=timezone.utc)
+        cls.user = get_user_model().objects.create_user(username='locks-scheduler')
+        cls.api_group = Group.objects.create(name='api')
+        cls.user.groups.add(cls.api_group)
+        cls.token = Token.objects.create(user=cls.user)
+        for project_uuid in ('project-a', 'project-b'):
+            Project.objects.create(uuid=project_uuid, created_at=now, expiration=now)
+        ProjectUser.objects.create(username=cls.user.username, project_uuid='project-a')
+        cls.lock = Lock.objects.create(uuid='lock-a', project_uuid='project-a', last_update=now)
+        cls.foreign_lock = Lock.objects.create(uuid='lock-b', project_uuid='project-b', last_update=now)
+        params = '123456;Prueba;2026-12-17 12:00:00;2026-12-18 12:00:00'
+        cls.task = LockCron.objects.create(
+            task='ADD CODE', project_uuid='project-a', lock_list=f'{cls.lock.pk};', params=params,
+        )
+        cls.foreign_task = LockCron.objects.create(
+            task='ADD CODE', project_uuid='project-b', lock_list=f'{cls.foreign_lock.pk};', params=params,
+        )
+
+    def setUp(self):
+        self.url = reverse('lock-run-tasks')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.token.key}')
+
+    def test_runs_pending_tasks_only_for_the_authenticated_project(self):
+        with patch.object(Lock, 'set_code', autospec=True, return_value=123) as set_code:
+            response = self.client.post(self.url)
+            retry = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {'processed': 1, 'failed': 0})
+        self.assertEqual(retry.data, {'processed': 0, 'failed': 0})
+        set_code.assert_called_once()
+        self.assertEqual(set_code.call_args.args[0].pk, self.lock.pk)
+        self.task.refresh_from_db()
+        self.foreign_task.refresh_from_db()
+        self.assertTrue(self.task.done)
+        self.assertFalse(self.foreign_task.done)
+
+    def test_rejects_locks_from_other_projects_even_in_a_local_task(self):
+        LockCron.objects.filter(pk=self.task.pk).update(lock_list=str(self.foreign_lock.pk))
+        with patch.object(Lock, 'set_code') as set_code:
+            response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual((response.data['processed'], response.data['failed']), (1, 1))
+        self.assertIn(f'Cerradura {self.foreign_lock.pk} no disponible', response.data['report'])
+        set_code.assert_not_called()
+
+    def test_reports_a_failed_provider_result(self):
+        error = TTlockAPIError(error_code=12, menssage='private provider detail')
+        with patch.object(Lock, 'set_code', return_value=error):
+            response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual((response.data['processed'], response.data['failed']), (1, 1))
+        self.assertIn(f'TAREA [{self.task.pk}] ADD CODE', response.data['report'])
+        self.assertIn('lock-a', response.data['report'])
+        self.assertIn('código 12', response.data['report'])
+        self.assertNotIn('private provider detail', response.data['report'])
+        self.assertNotIn('123456', response.data['report'])
+
+    def test_runs_card_tasks(self):
+        LockCron.objects.filter(pk=self.task.pk).update(task='ADD CARD')
+        with patch.object(Lock, 'add_card', return_value=123) as add_card:
+            response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {'processed': 1, 'failed': 0})
+        add_card.assert_called_once()
+
+    def test_requires_post_and_rejects_a_project_override(self):
+        self.assertEqual(self.client.get(self.url).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        response = self.client.post(self.url, {'project_uuid': 'project-b'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.task.refresh_from_db()
+        self.assertFalse(self.task.done)
+
+    def test_requires_a_token(self):
+        self.client.credentials()
+        self.assertEqual(self.client.post(self.url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_requires_an_api_account(self):
+        self.user.groups.remove(self.api_group)
+        self.assertEqual(self.client.post(self.url).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_requires_an_unambiguous_project_membership(self):
+        ProjectUser.objects.create(username=self.user.username, project_uuid='project-b')
+        self.assertEqual(self.client.post(self.url).status_code, status.HTTP_403_FORBIDDEN)
+        ProjectUser.objects.filter(username=self.user.username).delete()
+        self.assertEqual(self.client.post(self.url).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_async_accepts_without_running_the_tasks(self):
+        request_id = str(uuid4()).upper()
+        with patch('connector.cron.locks_tasks_schedule') as schedule:
+            response = self.client.post(
+                self.url, HTTP_PREFER='wait=10, respond-async', HTTP_IDEMPOTENCY_KEY=request_id,
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(response.data, {'request_id': request_id})
+        job = BackgroundJob.objects.get(request_id=request_id.lower())
+        self.assertEqual(job.job_type, BackgroundJob.TYPE_LOCK_TASKS)
+        self.assertEqual(job.status, BackgroundJob.STATUS_PENDING)
+        self.assertEqual(job.project_uuid, 'project-a')
+        self.assertEqual(job.username, self.user.username)
+        schedule.assert_not_called()
+
+    def test_async_result_includes_the_task_and_lock_outcome(self):
+        request_id = uuid4()
+        Lock.objects.filter(pk=self.lock.pk).update(alias='Habitación 12')
+        response = self.client.post(self.url, HTTP_PREFER='respond-async', HTTP_IDEMPOTENCY_KEY=str(request_id))
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+
+        job = BackgroundJob.objects.get(request_id=request_id)
+        with patch.object(Lock, 'set_code', side_effect=RuntimeError('provider detail with credentials')):
+            run_lock_tasks_job(job)
+        job.refresh_from_db()
+        self.assertEqual(job.result['processed'], 1)
+        self.assertEqual(job.result['failed'], 1)
+        self.assertIn(f'TAREA [{self.task.pk}] ADD CODE', job.result['report'])
+        self.assertIn('Habitación 12', job.result['report'])
+        self.assertIn('no confirmó la operación', job.result['report'])
+        self.assertNotIn('provider detail with credentials', job.webhook_body)
+        self.assertNotIn('123456', job.result['report'])
+
+    def test_async_requires_uuid_and_empty_body(self):
+        for headers in ({}, {'HTTP_IDEMPOTENCY_KEY': 'invalid'}):
+            with self.subTest(headers=headers):
+                response = self.client.post(self.url, HTTP_PREFER='respond-async', **headers)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        response = self.client.generic(
+            'POST', self.url, b'{}', 'application/json',
+            HTTP_PREFER='respond-async', HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(BackgroundJob.objects.exists())
+
+    def test_async_key_is_unique_per_project_including_after_completion(self):
+        request_id = uuid4()
+        headers = {'HTTP_PREFER': 'respond-async', 'HTTP_IDEMPOTENCY_KEY': str(request_id)}
+        first = self.client.post(self.url, **headers)
+        job = BackgroundJob.objects.get(request_id=request_id)
+        job.status = BackgroundJob.STATUS_SUCCESS
+        job.save(update_fields=['status'])
+
+        retry = self.client.post(self.url, **headers)
+        self.assertEqual(retry.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(retry.data, first.data)
+        job.refresh_from_db()
+        self.assertEqual(job.status, BackgroundJob.STATUS_SUCCESS)
+        self.assertEqual(BackgroundJob.objects.filter(project_uuid='project-a', request_id=request_id).count(), 1)
+        with self.assertRaises(IntegrityError), transaction.atomic(using=job._state.db):
+            BackgroundJob.objects.create(project_uuid='project-a', request_id=request_id, job_type=job.job_type)
+
+        ProjectUser.objects.filter(username=self.user.username).update(project_uuid='project-b')
+        other_project = self.client.post(self.url, **headers)
+        self.assertEqual(other_project.status_code, status.HTTP_202_ACCEPTED)
+        self.assertEqual(other_project.data, first.data)
+        self.assertEqual(BackgroundJob.objects.filter(request_id=request_id).count(), 2)
 
 
 class GuestByLockTests(APITestCase):
@@ -185,6 +354,32 @@ class GuestBookingDateTests(APITestCase):
 
                 self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
                 self.assertTrue(Guest.objects.filter(UUID=response.data['UUID']).exists())
+
+    def test_uses_the_project_check_in_grace_period(self):
+        Project.objects.filter(pk=self.project.pk).update(check_in_grace_minutes=360)
+
+        rejected = self.create_guest('2026-12-14 07:59', '2026-12-14 15:00')
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(rejected.data['msg'], 'Check-in cannot be more than 360 minutes before the request time.')
+
+        accepted = self.create_guest('2026-12-14 08:00', '2026-12-14 15:00')
+        self.assertEqual(accepted.status_code, status.HTTP_201_CREATED, accepted.data)
+
+    def test_disabling_the_check_in_limit_preserves_checkout_validation(self):
+        Project.objects.filter(pk=self.project.pk).update(check_in_grace_minutes=-1)
+
+        created = self.create_guest('2026-12-12 08:00', '2026-12-14 15:00')
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        guest = Guest.objects.get(UUID=created.data['UUID'])
+
+        updated = self.update_guest(guest, check_in='2026-12-11 08:00')
+        self.assertEqual(updated.status_code, status.HTTP_200_OK, updated.data)
+        guest.refresh_from_db()
+        self.assertEqual(guest.check_in, datetime(2026, 12, 11, 8, tzinfo=timezone.utc))
+
+        rejected = self.update_guest(guest, check_out='2026-12-14 14:00')
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(rejected.data['msg'], 'Check-out must be after the request time.')
 
     def test_accepts_dates_strictly_in_the_future(self):
         response = self.create_guest('2026-12-14 14:01', '2026-12-14 14:02')

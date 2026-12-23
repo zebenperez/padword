@@ -1212,6 +1212,7 @@ class BackgroundJob(models.Model):
 
     TYPE_CLOSE_BANDS = 'close_bands'
     TYPE_GENERAL_OPENING = 'general_opening'
+    TYPE_LOCK_TASKS = 'lock_tasks'
 
     STATUS_PENDING = 'pending'
     STATUS_RUNNING = 'running'
@@ -1221,6 +1222,7 @@ class BackgroundJob(models.Model):
     JOB_TYPES = (
         (TYPE_CLOSE_BANDS, 'Close bands'),
         (TYPE_GENERAL_OPENING, 'General opening'),
+        (TYPE_LOCK_TASKS, 'Lock tasks'),
     )
 
     STATUSES = (
@@ -1234,6 +1236,7 @@ class BackgroundJob(models.Model):
     job_type = models.CharField(max_length=50, verbose_name='Job type', choices=JOB_TYPES)
     status = models.CharField(max_length=20, verbose_name='Status', choices=STATUSES, default=STATUS_PENDING, db_index=True)
     project_uuid = models.CharField(max_length=255, verbose_name='Project UUID', default='', db_index=True)
+    request_id = models.UUIDField(null=True, blank=True, editable=False)
     username = models.CharField(max_length=255, verbose_name='Username', default='', blank=True)
     params = models.JSONField(verbose_name='Params', default=dict, blank=True)
     result = models.JSONField(verbose_name='Result', default=dict, blank=True)
@@ -1243,11 +1246,18 @@ class BackgroundJob(models.Model):
     finished_at = models.DateTimeField(verbose_name='Finished at', null=True, blank=True)
     created_at = models.DateTimeField(verbose_name='Created at', auto_now_add=True)
     updated_at = models.DateTimeField(verbose_name='Updated at', auto_now=True)
+    webhook_body = models.TextField(default='', blank=True, editable=False)
+    webhook_attempts = models.PositiveIntegerField(default=0, editable=False)
+    webhook_next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
+    webhook_delivered_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = _('Background job')
         verbose_name_plural = _('Background jobs')
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['project_uuid', 'request_id'], name='job_project_request_unique'),
+        ]
 
     def __str__(self):
         return '{} {} {}'.format(self.id, self.job_type, self.status)

@@ -61,15 +61,12 @@ def create_close_bands_job(project, username, start_date, end_date):
     )
 
 
-def run_background_job(job):
+def claim_background_job(job):
     with transaction.atomic(using=job._state.db):
         job = BackgroundJob.objects.using(job._state.db).select_for_update().get(pk=job.pk)
-        if job.status == BackgroundJob.STATUS_RUNNING:
-            return job
-        if job.status == BackgroundJob.STATUS_SUCCESS:
-            return job
-        if job.job_type == BackgroundJob.TYPE_GENERAL_OPENING and job.status != BackgroundJob.STATUS_PENDING:
-            return job
+        restartable = job.job_type == BackgroundJob.TYPE_CLOSE_BANDS and job.status == BackgroundJob.STATUS_ERROR
+        if job.status != BackgroundJob.STATUS_PENDING and not restartable:
+            return job, False
 
         job.status = BackgroundJob.STATUS_RUNNING
         job.attempts += 1
@@ -84,6 +81,13 @@ def run_background_job(job):
             "error_message",
             "updated_at",
         ])
+    return job, True
+
+
+def run_background_job(job):
+    job, claimed = claim_background_job(job)
+    if not claimed:
+        return job
 
     try:
         if job.job_type == BackgroundJob.TYPE_CLOSE_BANDS:
@@ -150,6 +154,7 @@ def run_close_bands_job(job):
 def process_pending_jobs(limit=10):
     jobs = list(
         BackgroundJob.objects
+        .exclude(job_type=BackgroundJob.TYPE_LOCK_TASKS)
         .filter(status=BackgroundJob.STATUS_PENDING)
         .order_by("created_at")[:limit]
     )

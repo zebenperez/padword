@@ -1,6 +1,8 @@
 from django.template.loader import render_to_string
 from django.conf import settings
+from django.db import router, transaction
 from datetime import datetime, timedelta
+from requests.exceptions import ConnectionError, HTTPError, Timeout
 
 from connector.avantio_lib import get_booking_list, get_booking_notif, send_link
 from connector.avaibook_lib import get_booking_list as avaibook_get_booking_list
@@ -13,6 +15,7 @@ from connector.octorate_lib import get_booking_list as octorate_get_booking_list
 from connector.camera_views import car_plates_csv_cron
 from web.models import Project, ProjectLockUser
 from web.models_lock import Lock, LockCron
+from web.ttlock import TTlockAPIError
 from guest.wristband_models import WristbandAccess, WristbandAccessZone
 from connector.models import ProjectAvantioUser, ProjectAvaibookUser, ProjectWinhotelUser, ProjectMewsUser, ProjectCloudbedsUser
 from connector.models import ProjectOctorateUser
@@ -225,46 +228,99 @@ def cars_import_schedule(project_uuid):
 #    print(result)
 
 
-def locks_tasks_schedule(project_uuid):
-    project = get_or_none(Project, project_uuid, "uuid")
-    project_name = project.name if project != None else "---"
-    result = "Ejecución de tareas {} {}\n".format(project_name, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-    result += "-----------------------------------------------------\n"
-    try:
-        task_list = LockCron.objects.filter(project_uuid=project.uuid, done=False)
-        for task in task_list:
-            result += "- TAREA [{}] {}: \n".format(task.id, task.task)
-            if task.task == "ADD CARD" or task.task == "ADD CODE":
-                lock_list = task.lock_list.split(";")
-                params = task.params.split(";")
-                for lock in lock_list:
-                    l = get_or_none(Lock, lock)
-                    if l != None:
-                        try:
-                            ini_date = datetime.strptime(params[2].split(".")[0], "%Y-%m-%d %H:%M:%S")
-                            end_date = datetime.strptime(params[3].split(".")[0], "%Y-%m-%d %H:%M:%S")
-                            if task.task == "ADD CARD":
-                                #err = l.add_card(params[0], params[2], params[3], params[1])
-                                err = l.add_card(params[0], ini_date, end_date, params[1])
-                                result += "--- AÑADIENDO TARJETA A CERRADURA [{} - ({})]: {}\n".format(l.uuid, l.alias, err)
-                            elif task.task == "ADD CODE":
-                                #err = l.set_code(params[0], params[2], params[3], params[1])
-                                err = l.set_code(params[0], ini_date, end_date, params[1])
-                                result += "--- AÑADIENDO CÓDIGO A CERRADURA [{} - ({})]: {}\n".format(l.uuid, l.alias, err)
-                        except Exception as e:
-                            result += "--- ERROR: {}\n".format(e)
-                task.done = True
-            task.save()
+def _lock_provider_failure(result):
+    if isinstance(result, TTlockAPIError) and type(result.error_code) is int:
+        return f"TTLock rechazó la operación (código {result.error_code})."
+    if isinstance(result, Timeout):
+        return "Se agotó el tiempo de espera de TTLock."
+    if isinstance(result, ConnectionError):
+        return "No se pudo establecer la conexión con TTLock."
+    if isinstance(result, HTTPError) and result.response is not None:
+        return f"TTLock respondió con un error HTTP {result.response.status_code}."
+    return "La cerradura no confirmó la operación."
 
+
+def _run_lock_task(task, report):
+    report.append(f"- TAREA [{task.pk}] {task.task}")
+    lock_ids = dict.fromkeys(lock_id for lock_id in task.lock_list.split(";") if lock_id)
+    if not lock_ids:
+        report.append("--- ERROR Falta seleccionar las cerraduras.")
+        return False
+
+    try:
+        code, name, start, end = task.params.split(";")[:4]
+        ini_date = datetime.strptime(start.split(".", 1)[0], "%Y-%m-%d %H:%M:%S")
+        end_date = datetime.strptime(end.split(".", 1)[0], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        report.append("--- ERROR Los parámetros de la tarea no son válidos.")
+        return False
+
+    succeeded = True
+    for lock_id in lock_ids:
+        lock = None
+        if lock_id.isdecimal():
+            lock = Lock.objects.filter(project_uuid=task.project_uuid, pk=lock_id).first()
+        if lock is None:
+            report.append(f"--- ERROR Cerradura {lock_id} no disponible en el proyecto.")
+            succeeded = False
+            continue
+
+        add_access = lock.add_card if task.task == "ADD CARD" else lock.set_code
+        try:
+            result = add_access(code, ini_date, end_date, name)
+        except Exception as exc:
+            result = exc
+        if not result or isinstance(result, Exception):
+            report.append(f"--- ERROR Cerradura [{lock.uuid} - ({lock.alias})]. {_lock_provider_failure(result)}")
+            succeeded = False
+        else:
+            report.append(f"--- Cerradura [{lock.uuid} - ({lock.alias})] actualizada.")
+    return succeeded
+
+
+def locks_tasks_schedule(project_uuid, *, task_report=None):
+    project = Project.objects.get(uuid=project_uuid)
+    started_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    report = []
+    summary = {"processed": 0, "failed": 0}
+
+    database = router.db_for_write(LockCron)
+    supported_tasks = ("ADD CARD", "ADD CODE")
+    pending = LockCron.objects.using(database).filter(
+        project_uuid=project.uuid, done=False, task__in=supported_tasks,
+    )
+    task_ids = list(pending.order_by("pk").values_list("pk", flat=True))
+    for task_id in task_ids:
+        # The local cron and the API recheck done after acquiring the row lock.
+        with transaction.atomic(using=database):
+            task = pending.select_for_update().filter(pk=task_id).first()
+            if task is None or task.task not in supported_tasks:
+                continue
+            task_lines = []
+            succeeded = _run_lock_task(task, task_lines)
+            report.extend(task_lines)
+            if task_report is not None and not succeeded:
+                task_report.append(task_lines[0])
+                task_report.extend(line for line in task_lines[1:] if line.startswith("--- ERROR "))
+            # Keep attempted tasks closed so partial failures do not replay writes.
+            task.done = True
+            task.save(update_fields=["done"])
+        summary["processed"] += 1
+        summary["failed"] += int(not succeeded)
+
+    heading = f"Ejecución de tareas {project.name} {started_at}\n-----------------------------------------------------"
+    execution_report = "\n".join([heading, *report])
+    if summary["processed"]:
         plu = ProjectLockUser.objects.filter(project_uuid=project.uuid).first()
-        #print("--- TEST: {}".format(plu.report_email))
-        if plu != None and plu.report_email != "" and len(task_list) > 0:
-            subject = "Informe de tarea {} {}".format(project_name, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-            send_email(subject, result, settings.EMAIL_FROM_DEFAULT, [plu.report_email])
-            result += "- EMAIL enviado a {} \n".format(plu.report_email)
-    except Exception as e:
-        print("\n<br/>Error: {}".format(e))
-    print(result)
+        if plu and plu.report_email:
+            subject = f"Informe de tarea {project.name} {started_at}"
+            send_email(subject, execution_report, settings.EMAIL_FROM_DEFAULT, [plu.report_email])
+            execution_report += f"\n- Informe enviado a {plu.report_email}"
+    print(execution_report)
+    if task_report is not None and not summary["failed"]:
+        task_report.extend(report)
+    return summary
+
 
 def wristband_access_schedule(project_uuid):
     zone = get_or_none(WristbandAccessZone, project_uuid)

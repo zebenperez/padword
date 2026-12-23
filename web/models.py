@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth.models import User, Group
 from django.conf import settings
 from django.core.validators import MinValueValidator
+from django.utils import timezone
 from django.utils.translation import ugettext as _
 
 from padword.commons import show_exc, get_int, new_ui_slug, date_to_utc, date_to_local
@@ -50,6 +51,9 @@ class Project(models.Model):
     radius = models.IntegerField(verbose_name='Radio (Km)', default=100)
     active = models.IntegerField(verbose_name='Active', default=1)
     guest_delete = models.IntegerField(verbose_name='Delete guest after', default=90)
+    check_in_grace_minutes = models.IntegerField(
+        _('Margen de check-in (minutos)'), default=5, validators=[MinValueValidator(-1)],
+    )
     show_in_house = models.BooleanField(verbose_name=_('Show In house column'), default=False)
     created_at = models.DateTimeField(verbose_name='Created at', default=datetime.datetime.now)
     expiration = models.DateTimeField(verbose_name='Expiration', default=datetime.datetime.now)
@@ -64,6 +68,12 @@ class Project(models.Model):
             db_table = 'projects'
         verbose_name = _('Project')
         ordering = ['company__name', 'name']
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(check_in_grace_minutes__gte=-1),
+                name='project_check_in_grace_minutes_gte_minus_one',
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -360,11 +370,13 @@ class ProjectLockUser(models.Model):
     def get_token(self):
         obj = ShLock()
         res = obj.get_token(self.username, self.password)
+        if isinstance(res, Exception):
+            raise res
         self.token = res["access_token"]
         self.refresh_token = res["refresh_token"]
         self.uid = res["uid"]
         self.expire = res["expires_in"]
-        self.created = datetime.datetime.now()
+        self.created = self.last_refresh = timezone.now()
         self.save()
 
     def get_new_token(self):
@@ -378,7 +390,7 @@ class ProjectLockUser(models.Model):
         self.token = res["access_token"]
         self.refresh_token = res["refresh_token"]
         self.expire = res["expires_in"]
-        self.last_refresh = datetime.datetime.now()
+        self.last_refresh = timezone.now()
         self.save()
 
 class Channel(models.Model):

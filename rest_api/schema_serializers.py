@@ -7,6 +7,16 @@ class EmptySerializer(serializers.Serializer):
     pass
 
 
+class LockTasksResultSerializer(serializers.Serializer):
+    processed = serializers.IntegerField(min_value=0, help_text="Tareas procesadas, incluidas las fallidas.")
+    failed = serializers.IntegerField(min_value=0, help_text="Tareas con al menos un fallo de ejecución.")
+    report = serializers.CharField(required=False, help_text="Informe de las tareas y cerraduras con fallos.")
+
+
+class LockTasksAcceptedSerializer(serializers.Serializer):
+    request_id = serializers.UUIDField()
+
+
 class RoomCreateRequestSerializer(serializers.Serializer):
     number = serializers.CharField(max_length=255)
     alias = serializers.CharField(max_length=255, allow_blank=True, default="")
