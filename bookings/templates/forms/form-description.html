@@ -22,7 +22,7 @@
                         </div>
                     </div>
                     <textarea class="form-control autosavepost b-bottom mt-2 mb-4" id="desc" name="desc"  data-lang="{% current_lang %}" 
-                        data-model-name="bookings.form" data-obj-id="{{obj.id}}" data-url="{%url "autosave_field_post"%}" 
+                        data-model-name="bookings.form" data-obj-id="{{obj.id}}" data-url="{%url "autosave_field_post"%}" data-csrf-token="{{ csrf_token }}"
                         data-target="div-notification" style="display:none"></textarea> <span id="desc__msg"></span>
                     <div id="desc-editor" style="height:200px; overflow:scroll;"> {% padword_translate obj.desc %}</div>
                 </div>

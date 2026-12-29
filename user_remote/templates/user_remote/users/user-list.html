@@ -18,8 +18,7 @@
                 <div class="col-md-4 col-6">{{ item.email}}</div>
                 <div class="col-md-3 d-flex d-none d-md-block justify-content-center">{{item.project.name}}</div>
                 <div class="col-md-1 pt-md-0 pt-3 col-12 d-flex justify-content-md-end justify-content-center">
-                    <a class="btn" href="#" onclick='alert("{{item.uuid}}"); return False' title="UUID"><i class="fas fa-fingerprint"></i></a>
-                    <a class="btn" href="#" onclick='alert("{{item.api_token}}"); return False' title="Token"><i class="fas fa-fingerprint"></i></a>
+                    <span class="btn" title="{{ item.uuid }}"><i class="fas fa-fingerprint"></i></span>
                     <a class="btn btn-xs ark" data-url="{% url "user-form" %}" data-target-modal="common-modal" data-obj_id="{{item.id}}">
                         <i class="fas fa-edit"></i></a>  
                     <a class="btn btn-sm autoremove" data-model-name="user_remote.pwuser" data-obj-id="{{item.id}}" 

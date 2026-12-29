@@ -23,7 +23,7 @@
 
         {#{% if obj.bands.all|length > 0 and current_tab == "bands" and access_zones|length > 0 %}#}
         {% if obj.bands.all|length > 0 and access_zones|length > 0 %}
-            <button type="button" class="btn btn-primary m-2 ark" id="send-zone-{{zone.id}}" data-url="{% url "zkteco-add-persons" %}" 
+            <button type="button" class="btn btn-primary m-2 ark" id="send-zone-{{zone.id}}" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{% url "zkteco-add-persons" %}"
                 data-target-modal="common-modal" data-obj_id="{{obj.id}}" data-redirect="{% url "guests-by-project" %}" 
                 style="width:150px"> {% trans "Sync & Save" %} </button>
         {% endif %}

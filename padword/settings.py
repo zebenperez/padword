@@ -72,6 +72,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'padword.account_middleware.GuestAccountMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -206,6 +207,10 @@ LOG_DOWNLOAD_PASSWORD_HASH = os.environ.get('LOG_DOWNLOAD_PASSWORD_HASH', '')
 CLOUDBEDS_WEBHOOK_SECRET = ''
 CLOUDBEDS_CLIENT_ID = ''
 
+# Local approval of each remote identity before it can open a project session.
+# Structure: {remote_row_id: (remote_uuid, project_uuid, django_user_id)}.
+REMOTE_PROJECT_LOGIN_BINDINGS = {}
+
 try:
     from .local_settings import *
 except Exception:
@@ -213,6 +218,7 @@ except Exception:
 
 CLOUDBEDS_WEBHOOK_SECRET = os.environ.get('CLOUDBEDS_WEBHOOK_SECRET', CLOUDBEDS_WEBHOOK_SECRET)
 CLOUDBEDS_CLIENT_ID = os.environ.get('CLOUDBEDS_CLIENT_ID', CLOUDBEDS_CLIENT_ID)
+REMOTE_PROJECT_LOGIN_ENABLED = os.environ.get('PADWORD_REMOTE_PROJECT_LOGIN_ENABLED', '0') == '1'
 
 PADWORD_LOCK_TASKS_WEBHOOK_URL = os.environ.get(
     'PADWORD_LOCK_TASKS_WEBHOOK_URL', globals().get('PADWORD_LOCK_TASKS_WEBHOOK_URL', ''),

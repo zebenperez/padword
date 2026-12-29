@@ -1,15 +1,17 @@
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Count, Max
 from django.contrib.auth.models import User, Group
+from django.contrib.auth.hashers import make_password
 from django.utils.translation import ugettext_lazy as _ 
 
 from contents.models import Category, Item, ShoppingCart, PaymentType, PointOfSale, Table
-from web.models import Channel, Device, Project, Room
+from web.models import Channel, Device, Project, ProjectUser, Room
 from guest.models import Guest
 from guest.wristband_models import Wristband
 
 from .email_lib import send_change_status_email
 from padword.commons import show_exc, translate2, date_to_utc, date_to_local, date_to_utc, reverse_cardkey, get_int, get_float
+from padword.project_access import is_guest_only_account
 
 import datetime, threading, pytz
 
@@ -1170,19 +1172,29 @@ class GuestUser(models.Model):
             return None
 
     @staticmethod
+    @transaction.atomic
     def get_or_create_guest_user(guest_uuid, project_uuid, username):
         uname = "guest_{}".format(username)
-        try:
-            user = User.objects.get(username=uname)
-        except:
-            try:
-                guests_group = Group.objects.get(name='guests') 
-                #user = User.objects.create_user(username, email=username) if "@" in username else User.objects.create_user(username)
-                user = User.objects.create_user(uname)
-                guests_group.user_set.add(user)
-            except Exception as e:
-                return None, str(e)
-        gu, created = GuestUser.objects.get_or_create(guest_uuid=guest_uuid, project_uuid=project_uuid, username=user.username)
+        error = _('Guest account unavailable.')
+        guests_group = Group.objects.filter(name='guests').first()
+        if guests_group is None or ProjectUser.objects.filter(username=uname).exists():
+            return None, error
+
+        user, created = User.objects.select_for_update().get_or_create(
+            username=uname, defaults={'password': make_password(None)},
+        )
+        if created:
+            user.groups.add(guests_group)
+        elif user.username != uname or not is_guest_only_account(user):
+            return None, error
+
+        links = GuestUser.objects.filter(username=uname)
+        if links.exclude(guest_uuid=guest_uuid, project_uuid=project_uuid).exists():
+            if created:
+                transaction.set_rollback(True)
+            return None, error
+        if not links.filter(guest_uuid=guest_uuid, project_uuid=project_uuid).exists():
+            links.create(guest_uuid=guest_uuid, project_uuid=project_uuid)
         return user, ""
 
     @staticmethod

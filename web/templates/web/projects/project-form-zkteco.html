@@ -13,9 +13,9 @@
         <div class="row justify-center">
             <div class="col-4">
                 <label class="label">{% trans "Token" %}:</label>
-                <input type="text" class="form-control autosave input" id="token" name="token" value="{{user_zkteco.token}}" 
+                <input type="password" class="form-control autosavepost input" id="zkteco-token" name="token" autocomplete="new-password"
                     data-model-name="connector.projectzktecouser" data-obj-id="{{user_zkteco.id}}" 
-                    data-url="{% url "autosave_field" %}" data-target="div-notification"/> <span id="tcod__msg"></span>	
+                    data-url="{% url "autosave_field_post" %}" data-csrf-token="{{ csrf_token }}" data-target="div-notification"/> <span id="zkteco-token__msg"></span>
             </div>
             <div class="col-4">
                 <label class="label">{% trans "ID Departamento" %}:</label>
@@ -25,9 +25,9 @@
             </div>
             <div class="col-4">
                 <label class="label">{% trans "Dirección Acceso" %}:</label>
-                <input type="text" class="form-control autosave input" id="server" name="server" value="{{user_zkteco.server}}" 
+                <input type="text" class="form-control autosavepost input" id="server" name="server" value="{{user_zkteco.server}}"
                     data-model-name="connector.projectzktecouser" data-obj-id="{{user_zkteco.id}}" 
-                    data-url="{% url "autosave_field" %}" data-target="div-notification"/> <span id="server__msg"></span>	
+                    data-url="{% url "autosave_field_post" %}" data-csrf-token="{{ csrf_token }}" data-target="div-notification"/> <span id="server__msg"></span>
             </div>
 
             {%comment%}

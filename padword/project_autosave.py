@@ -9,7 +9,22 @@ from web.models_lock import LockGroup
 
 
 MEMBERSHIP_MODELS = {
-    'web.projectuser', 'bookings.guestuser', 'guest.guestaccesslink', 'guest.keycard', 'guest.keycode',
+    'web.projectuser', 'bookings.guestuser', 'contents.categoryuser',
+    'guest.guestaccesslink', 'guest.keycard', 'guest.keycode', 'web.integrationprojectlink',
+}
+ADMIN_ONLY_MODELS = {'web.lockuser', 'web.lockekey', 'guest.guestcard'}
+INTEGRATION_FIELDS = {
+    'connector.projectwinhoteluser': {
+        'days', 'end_time', 'ftp', 'ftp_filename', 'import_operator', 'ini_time',
+        'source_code', 'target_code', 'update_all_prices', 'update_checkin',
+    },
+    'connector.projectzktecouser': {'dep', 'server', 'token'},
+}
+SALES_SCOPE_FIELDS = {
+    'bookings.form': {'uuid', 'category', 'form_type', 'form_type_id'},
+    'bookings.formtype': {'code', 'project_uuid'},
+    'bookings.forminstance': {'form_uuid', 'guest_uuid'},
+    'contents.category': {'uuid', 'project_uuid'},
 }
 PROJECT_EDIT_GROUPS = LOCK_OPERATION_GROUPS | {'project_admin'}
 SCOPED_MODELS = {
@@ -21,19 +36,44 @@ SCOPED_MODELS = {
 
 def authorize_project_autosave(request, app, model, obj, changes, *, creating=False):
     label = f'{app}.{model}'.lower()
-    if label in MEMBERSHIP_MODELS:
-        raise PermissionDenied
-    if label not in SCOPED_MODELS:
-        return
-
     user = request.user
-    if not user.is_active:
+    fields = {name.lower() for name in changes}
+    if not user.is_active or label in MEMBERSHIP_MODELS or fields & {'id', 'pk'}:
         raise PermissionDenied
     groups = user_groups(user)
-    is_admin = user.is_superuser or bool(groups & GLOBAL_ADMIN_GROUPS)
-    fields = {name.lower() for name in changes}
-    if fields & {'id', 'pk'}:
+    if user.username.casefold().startswith('guest_') or 'guests' in groups:
         raise PermissionDenied
+    is_admin = user.is_superuser or bool(groups & GLOBAL_ADMIN_GROUPS)
+    if not is_admin and fields & SALES_SCOPE_FIELDS.get(label, set()):
+        raise PermissionDenied
+    if not is_admin and (app.lower() in {'connector', 'sensibo'} or label in ADMIN_ONLY_MODELS):
+        raise PermissionDenied
+    if label == 'guest.guestcard':
+        if request.method != 'POST' or creating or not fields <= {'number', 'date', 'code'}:
+            raise PermissionDenied
+        if obj is None:
+            raise Http404
+        if 'lang' in request.POST or any(
+            not isinstance(value, str) or len(value) > obj._meta.get_field(field).max_length
+            for field, value in changes.items()
+        ):
+            raise PermissionDenied
+        return
+    if label in INTEGRATION_FIELDS:
+        if not is_admin or creating or not fields <= INTEGRATION_FIELDS[label]:
+            raise PermissionDenied
+        if obj is None:
+            raise Http404
+        for field in fields & {'ftp', 'token', 'server'}:
+            value = changes.get(field)
+            if (
+                request.method != 'POST' or 'lang' in request.POST or not isinstance(value, str)
+                or len(value) > obj._meta.get_field(field).max_length
+            ):
+                raise PermissionDenied
+        return
+    if label not in SCOPED_MODELS:
+        return
 
     if label == 'connector.projectcloudbedsuser':
         if not is_admin or creating or 'project_uuid' in fields:

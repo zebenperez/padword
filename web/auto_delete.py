@@ -23,7 +23,7 @@ DELETE_MODELS = {
     )
 }
 PROJECT_MODELS = {Channel, Device, Form, LockCron, Notification}
-ADMIN_ONLY_MODELS = {Company, FormInstance, Project}
+ADMIN_ONLY_MODELS = {Company, FormInstance, Project, PWUser}
 
 
 def _can_delete_globally(user, model, groups):

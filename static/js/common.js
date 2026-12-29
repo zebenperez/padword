@@ -782,6 +782,7 @@ $(document).ready(()=>{
         datas = {'model_name': model_name, 'obj_id': obj_id, 'field': field, 'value': value, "ref_field":ref_field};
         if (obj.data('lang'))
             datas['lang'] = obj.data('lang');
+        datas['csrfmiddlewaretoken'] = obj.data('csrf-token');
         ajaxPostAutosave(url, datas, target);
         e.preventDefault();
     });

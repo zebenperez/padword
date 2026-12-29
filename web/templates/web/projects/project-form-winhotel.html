@@ -61,9 +61,9 @@
         <div class="row justify-center">
             <div class="col-12">
                 <label class="label">{% trans "URL del FTP desde donde descargar la actualización de precios" %}:</label>
-                <input type="text" class="form-control autosave input wh-cron" id="ftp" name="ftp" value="{{user_winhotel.ftp}}" 
-                    title="{{user_winhotel.ftp}}" data-model-name="connector.projectwinhoteluser" data-obj-id="{{user_winhotel.id}}" 
-                    data-url="{% url "autosave_field" %}" data-target="div-notification"/> <span id="ftp__msg"></span>	
+                <input type="password" class="form-control autosavepost input wh-cron" id="ftp" name="ftp" autocomplete="new-password"
+                    data-model-name="connector.projectwinhoteluser" data-obj-id="{{user_winhotel.id}}"
+                    data-url="{% url "autosave_field_post" %}" data-csrf-token="{{ csrf_token }}" data-target="div-notification"/> <span id="ftp__msg"></span>
             </div>
             <div class="col-12">
                 <label class="label">{% trans "Nombre del fichero con la actualización de precios" %}:</label>

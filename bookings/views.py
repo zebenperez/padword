@@ -1,17 +1,24 @@
-from django.http import HttpResponse
+from django.conf import settings
+from django.http import HttpResponse, HttpResponseForbidden
 from django.contrib import auth
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
+from django.utils.crypto import constant_time_compare
 from django.utils.translation import ugettext_lazy as _ 
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_POST
 
 from padword.decorators import group_required
+from padword.project_access import active_project
 from padword.commons import show_exc, get_or_none, get_param, get_float, get_bool, new_ui_slug, get_items_per_page
 from django.db.models import Q
 from web.models import Channel, Project, ProjectUser
 from contents.models import Category, CategoryUser, ShoppingCart, Item
 from user_remote.models import PWUser
 
-from .common_lib import user_in_group
+from .common_lib import authorized_booking, user_in_group
 from .models import Form, FormInstance, FormInstanceStatus, Status, GuestUser
 from guest.models import Guest
 
@@ -27,29 +34,51 @@ ITEMS_PER_PAGE=get_items_per_page()
     Login
 '''
 def check_remote_user(user_uuid, api_token, project_uuid):
-    obj = PWUser.objects.filter(uuid=user_uuid, api_token=api_token, project_uuid=project_uuid).first()
-    return obj
+    try:
+        remote_user = PWUser.objects.get(uuid=user_uuid, project_uuid=project_uuid)
+    except (PWUser.DoesNotExist, PWUser.MultipleObjectsReturned):
+        return None
+    if (
+        remote_user.uuid == user_uuid
+        and remote_user.project_uuid == project_uuid
+        and remote_user.api_token
+        and constant_time_compare(remote_user.api_token, api_token)
+    ):
+        return remote_user
+    return None
 
+@never_cache
+@require_POST
+@csrf_protect
+@sensitive_post_parameters("token")
 def login(request):
-    project_uuid = request.GET["project_uuid"] if "project_uuid" in request.GET else ""
-    user_uuid = request.GET["user_uuid"] if "user_uuid" in request.GET else ""
-    api_token = request.GET["token"] if "token" in request.GET else ""
-
-    project = Project.objects.filter(uuid=project_uuid).first()
-    if project_uuid == "" or project == None:
-        return render(request, 'error_exception.html', {'exc': _('Project not found!')})
-    if user_uuid == "":
-        return render(request, 'error_exception.html', {'exc': _('User not found!')})
-    if api_token == "":
-        return render(request, 'error_exception.html', {'exc': _('Token not found!')})
+    if not settings.REMOTE_PROJECT_LOGIN_ENABLED:
+        return HttpResponseForbidden(_('Remote login denied.'))
+    project_uuid = request.POST.get("project_uuid", "")
+    user_uuid = request.POST.get("user_uuid", "")
+    api_token = request.POST.get("token", "")
+    if any(not value or len(value) > 255 for value in (project_uuid, user_uuid, api_token)):
+        return HttpResponseForbidden(_('Remote login denied.'))
 
     remote_user = check_remote_user(user_uuid, api_token, project_uuid)
-    if remote_user == None:
-        return render(request, 'error_exception.html', {'exc': _('User not found!')})
-    
-    user = ProjectUser.get_or_create_project_user(project_uuid, remote_user.email)
+    if remote_user is None or not Project.objects.filter(uuid=project_uuid, active=1).exists():
+        return HttpResponseForbidden(_('Remote login denied.'))
+
+    binding = settings.REMOTE_PROJECT_LOGIN_BINDINGS.get(remote_user.pk)
+    if not isinstance(binding, (tuple, list)) or len(binding) != 3:
+        return HttpResponseForbidden(_('Remote login denied.'))
+    approved_uuid, approved_project, user_id = binding
+    if user_uuid != approved_uuid or project_uuid != approved_project:
+        return HttpResponseForbidden(_('Remote login denied.'))
+    user = ProjectUser.get_authorized_remote_user(project_uuid, remote_user.email, user_id)
+    if user is None or GuestUser.objects.filter(username=user.username).exists():
+        return HttpResponseForbidden(_('Remote login denied.'))
+
+    response = redirect('bookings-by-project')
     auth.login(request, user)
-    return redirect(bookings_by_project, project.id)
+    request.session['project'] = project_uuid
+    logger.info("Remote login accepted user_id=%s project_uuid=%s", user.pk, project_uuid)
+    return response
 
 '''
     Bookings
@@ -116,10 +145,8 @@ def search(project, form, ini_date, end_date, name, status):
 
 @group_required("admins", "projects", "categories", "guests")
 def booking_view(request):
+    fi = authorized_booking(request, request.GET.get('obj_id'))
     try:
-        fi_id = request.GET["obj_id"]
-        fi = FormInstance.objects.get(pk = fi_id)
-        form = get_or_none(Form, fi.form_uuid, 'uuid')
         items = ShoppingCart.objects.filter(form_instance_id=fi.pk)
         show_status = get_param(request.GET, "show_status", "True")
 
@@ -137,12 +164,8 @@ def booking_view(request):
 
 @group_required("admins", "projects", "guests")
 def booking_refresh_status(request, obj_id=None):
+    fi = authorized_booking(request, obj_id or request.GET.get('obj_id'))
     try:
-        if not obj_id:
-            fi_id = request.GET["obj_id"]
-        else:
-            fi_id = obj_id
-        fi = FormInstance.objects.get(pk = fi_id)
         lang = request.GET['lang'] if 'lang' in request.GET else request.LANGUAGE_CODE
         json_dict = json.loads(fi.get_status.status.name)
         return HttpResponse(json_dict[lang.upper()])
@@ -153,11 +176,9 @@ def booking_refresh_status(request, obj_id=None):
     return HttpResponse("----")
 
 @group_required("admins", "projects")
-def booking_refresh(request):
+def booking_refresh(request, obj_id=None):
+    fi = authorized_booking(request, obj_id or request.GET.get('obj_id'))
     try:
-        fi_id = request.GET["obj_id"]
-        fi = FormInstance.objects.get(pk = fi_id)
-
         context = {'item':fi}
         template = 'bookings/manage/booking-row.html'
         return render(request, template, context)
@@ -169,26 +190,25 @@ def booking_refresh(request):
 
 @group_required("admins", "projects")
 def status_form(request):
+    obj = authorized_booking(request, request.GET.get('obj_id'))
     try:
-        obj = get_or_none(FormInstance, request.GET["obj_id"]) if "obj_id" in request.GET else FormInstance.objects.create()
         return render(request, "bookings/manage/status-form.html", {'obj': obj, 'status_list': Status.objects.all()})
     except Exception as e:
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
 
 @group_required("admins", "projects", "categories")
 def change_status(request):
+    params = request.POST if request.method == 'POST' else request.GET
+    fi = authorized_booking(request, params.get('fi_id'))
     try:
         if request.POST:
             status_id = request.POST["status"]
-            fi_id = request.POST["fi_id"]
             comment = request.POST["comment"]
         else:
             status_id = request.GET["status"]
-            fi_id = request.GET["fi_id"]
             comment = request.GET["comment"]
 
         status = get_or_none(Status, status_id)
-        fi = get_or_none(FormInstance, fi_id)
         if status != None and fi != None:
             fi.set_status(status.code, request.user, comment)
             return render(request, "bookings/manage/status-form.html", {'fi': fi, 'status_list': Status.objects.all()})
@@ -199,11 +219,9 @@ def change_status(request):
 
 @group_required("admins", "projects", "categories")
 def booking_cancel(request):
+    fi = authorized_booking(request, request.GET.get('obj_id'))
     try:
-        fi_id = request.GET["obj_id"]
-
         status = get_or_none(Status, "05", "code")
-        fi = get_or_none(FormInstance, fi_id)
         if status != None and fi != None:
             fi.set_status(status.code, request.user, "")
 
@@ -215,8 +233,8 @@ def booking_cancel(request):
 
 @group_required("admins", "projects", "categories")
 def booking_log(request, fi_id):
+    fi = authorized_booking(request, fi_id)
     try:
-        fi = get_or_none(FormInstance, fi_id)
         return render(request, 'bookings/manage/booking-logs.html', {'fi': fi})
     except Exception as e:
         logger.error("[bookings-new_booking] {}".format(str(e)))
@@ -404,11 +422,11 @@ def bookings_pr_page(request):
 
 @group_required("projects")
 def bookings_by_project(request):
+    project = active_project(request)
     try:
         #if project_id == -1:
         #    return render(request, 'error_exception.html', {'exc': _('Project not found!')})
         #context = get_booking_project_context(get_or_none(Project, project_id))
-        project = get_or_none(Project, request.project_id)
         context = get_booking_project_context(project)
         context['index'] = ITEMS_PER_PAGE
         context['active'] = "orders" 

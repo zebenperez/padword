@@ -9,6 +9,8 @@ from web.models import Project
 # Create your models here.
 
 class PWUser(models.Model):
+    allow_generic_edits = False
+
     uuid = models.CharField(max_length=255, verbose_name=_('UUID'), default="", null=True)
     name = models.CharField(max_length=255, verbose_name=_('Name'), default="", null=True)
     email = models.CharField(max_length=255, verbose_name=_('Email'), unique=True, default="", null=True)

@@ -309,7 +309,7 @@ def thanks(request):
     return render(request, "thanks.html")
 
 def csrf_failure(request, reason=""):
-    return render(request, "csrf_error.html")
+    return render(request, "csrf_error.html", status=403)
 
 def get_or_create_projectaux(project):
     obj, created = ProjectAux.objects.get_or_create(project = project)

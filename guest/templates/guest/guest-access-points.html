@@ -3,7 +3,7 @@
 <div class="row">
     <div class="col-12 text-end">
         <button type="button" class="btn btn-warning ark" id="send-zones-{{band.code}}" 
-            data-url="{%url "zkteco-add-person-band"%}" data-target-modal="common-modal" data-obj_id="{{obj.id}}" 
+            data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{%url "zkteco-add-person-band"%}" data-target-modal="common-modal" data-obj_id="{{obj.id}}"
             data-band="{{band.code}}" style="width:150px"> {% trans "Sync" %} </button> 
         <button class="btn btn-warning ark" data-url="{%url "guest-band-manage-all-zone"%}" data-target="guest-ap-{{band.id}}" 
             data-obj_id="{{obj.id}}" data-band="{{band.id}}" data-add="False" data-card="{{card}}">

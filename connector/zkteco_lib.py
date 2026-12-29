@@ -55,8 +55,7 @@ class Zkteco():
             _headers = {}
             _headers['Accept'] = 'application/json'
             #_headers['x-api-key'] = '{}'.format(self.token)
-            _response = requests.post(_url_request, headers=_headers, json=_json, verify=False)
-            print(_response.text)
+            _response = requests.post(_url_request, headers=_headers, json=_json, verify=False, timeout=(5, 15))
             _response.raise_for_status()
             return _response
         except requests.exceptions.HTTPError as errh:
@@ -106,7 +105,6 @@ def add_person(pzu, dic):
     zk = Zkteco(pzu.server, pzu.token)
     person = ZktecoPerson(dic)
     res = zk.add_person(person)
-    print(res)
     return json.dumps(res)
 
 

@@ -1,11 +1,12 @@
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
 from django.db import connections
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.template.loader import render_to_string
 from django.utils import translation
 from django.utils.translation import ugettext_lazy as _ 
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -15,7 +16,7 @@ from secrets import compare_digest
 from padword.commons import show_exc, get_or_none, get_param, get_random_digits, reverse_cardkey
 from padword.email_lib import send_email
 from padword.decorators import group_required
-from padword.project_access import authorized_projects
+from padword.project_access import GLOBAL_ADMIN_GROUPS, authorized_projects, object_or_404, project_object_or_404
 from contents.models import ItemInCat
 from web.log_files import archived_log_names
 from web.models import Project, ProjectUser, ProjectAux
@@ -176,9 +177,13 @@ def avaibook_log(request):
     Winhotel
 '''
 @group_required("admins", "projects")
+@require_POST
 def winhotel_get_booking_list(request, project_uuid):
+    project = get_object_or_404(authorized_projects(request.user), uuid=project_uuid)
+    pau = get_object_or_404(ProjectWinhotelUser, project_uuid=project.uuid)
+    if not pau.source_code:
+        raise Http404
     try:
-        pau = get_or_none(ProjectWinhotelUser, project_uuid, "project_uuid")
         #booking_list, err = wh_get_booking_list(pau, "1")
         #booking_list, err = wh_get_booking_new_list(pau, "1")
         booking_list, err = wh_get_booking_range_list(pau, "1")
@@ -188,11 +193,16 @@ def winhotel_get_booking_list(request, project_uuid):
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
 
 @group_required("admins", "projects")
+@require_POST
 def winhotel_get_day_booking_list(request):
+    projects = authorized_projects(request.user)
+    pwu = project_object_or_404(ProjectWinhotelUser, request.POST.get('obj_id'), projects)
+    source = request.POST.get('source') or pwu.source_code
+    target = request.POST.get('target') or pwu.target_code
+    if not (request.user.is_superuser or request.user.groups.filter(name__in=GLOBAL_ADMIN_GROUPS).exists()):
+        if not source or (source, target) != (pwu.source_code, pwu.target_code):
+            return HttpResponseForbidden('Winhotel configuration is restricted to this project.')
     try:
-        pwu = get_or_none(ProjectWinhotelUser, request.POST["obj_id"])
-        source = request.POST["source"]
-        target = request.POST["target"]
         date = request.POST["date"]
         booking_list, err = wh_get_booking_day_list(pwu, "1", source, target, date)
         return render(request, 'winhotel/booking-list.html', {'booking_list': booking_list})
@@ -203,23 +213,28 @@ def winhotel_get_day_booking_list(request):
 
 @group_required("admins", "projects")
 def winhotel_import_items(request, project_uuid):
+    project = get_object_or_404(authorized_projects(request.user), uuid=project_uuid)
+    pau = get_object_or_404(ProjectWinhotelUser, project_uuid=project.uuid)
     updated = []
     not_updated = []
     if request.POST:
-        pau = ProjectWinhotelUser.objects.filter(project_uuid=project_uuid).first()
         file = request.FILES['file']
         updated, not_updated = wh_import_item_prices(file, project_uuid, pau.update_all_prices)
     return render(request, 'winhotel/items-import.html', {'project_uuid': project_uuid, 'updated': updated, 'not_updated': not_updated})
 
-def winhotel_get_total_by_source(date, pt, i_list):
-    from bookings.models import FormInstance
+def winhotel_get_total_by_source(date, pt, i_list, project_uuid, pos_uuid):
+    from bookings.models import Form, FormInstance
     from contents.models import ShoppingCart
     from django.db.models import Sum
 
     d = date.strftime("%Y-%m-%d")
     ini = datetime.strptime(f'{d} 00:00:00', "%Y-%m-%d %H:%M:%S")
     end = datetime.strptime(f'{d} 23:59:59', "%Y-%m-%d %H:%M:%S")
-    fi_list = FormInstance.objects.filter(date__range=(ini, end), payment_type__code=pt, status_list__isnull=False).values_list('id', flat=True)
+    forms = Form.objects.filter(form_type__project_uuid=project_uuid, form_type__code='tpv').values('uuid')
+    fi_list = FormInstance.objects.filter(
+        form_uuid__in=forms, pos_uuid=pos_uuid, date__range=(ini, end),
+        payment_type__code=pt, status_list__isnull=False,
+    ).values_list('id', flat=True)
     #print("--A--")
     #print(pt)
     #print(date)
@@ -249,13 +264,17 @@ def winhotel_liq_params(name, code, source, cash_code, total):
     return _send_charge_params
 
 @group_required("admins", "projects")
+@require_POST
 def winhotel_send_liq(request, project_uuid, pos_code):
     from django.utils import timezone 
     from contents.models import PosCodeItem, PointOfSale
 
+    project = get_object_or_404(authorized_projects(request.user), uuid=project_uuid)
+    pwu = get_object_or_404(ProjectWinhotelUser, project_uuid=project.uuid)
+    pos = PointOfSale.objects.filter(ext_code=pos_code, project_uuid=project.uuid).first()
+    if pos is None:
+        raise Http404
     res2 = []
-    pwu = ProjectWinhotelUser.objects.filter(project_uuid=project_uuid).first()
-    pos = PointOfSale.objects.filter(ext_code=pos_code, project_uuid=project_uuid).first()
     pci_list = PosCodeItem.objects.filter(project_uuid=project_uuid, pos=pos_code)
     sources = {}
     for item in pci_list:
@@ -267,10 +286,10 @@ def winhotel_send_liq(request, project_uuid, pos_code):
     total_card = 0
     for key in sources.keys():
         #print(f"Source: {key} - Items: {sources[key]['items']}")
-        ta_cash = winhotel_get_total_by_source(timezone.localdate(), "01", sources[key]['items'])
-        ta_cash_disc = winhotel_get_total_by_source(timezone.localdate(), "0401", sources[key]['items'])
-        ta_card = winhotel_get_total_by_source(timezone.localdate(), "02", sources[key]['items'])
-        ta_card_disc = winhotel_get_total_by_source(timezone.localdate(), "0402", sources[key]['items'])
+        ta_cash = winhotel_get_total_by_source(timezone.localdate(), "01", sources[key]['items'], project.uuid, pos.uuid)
+        ta_cash_disc = winhotel_get_total_by_source(timezone.localdate(), "0401", sources[key]['items'], project.uuid, pos.uuid)
+        ta_card = winhotel_get_total_by_source(timezone.localdate(), "02", sources[key]['items'], project.uuid, pos.uuid)
+        ta_card_disc = winhotel_get_total_by_source(timezone.localdate(), "0402", sources[key]['items'], project.uuid, pos.uuid)
         #print(f"Res: {ta_cash} {ta_cash_disc} {ta_card} {ta_card_disc}")
         total_a = ta_cash + ta_card + ta_cash_disc + ta_card_disc
 
@@ -730,45 +749,53 @@ def send_person_code(pzu, guest, code):
     #print(code)
     #print(dic)
     res += json.dumps(dic)
-    res += "<br/>"
+    res += "\n"
     res += zk_add_person(pzu, dic)
-    res += "<br/><br/>"
+    res += "\n\n"
     return res
 
 @group_required("admins", "projects")
+@require_POST
 def zkteco_add_persons(request):
+    projects = authorized_projects(request.user)
+    guest = project_object_or_404(Guest, request.POST.get('obj_id'), projects, project_field='project_id')
+    pzu = get_object_or_404(ProjectZktecoUser, project_uuid=guest.project_id)
     try:
-        guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
-        pzu = get_or_none(ProjectZktecoUser, guest.project_id, "project_uuid")
-        redirect = get_param(request.GET, "redirect")
+        redirect_url = request.POST.get('redirect', '')
+        if not url_has_allowed_host_and_scheme(redirect_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            redirect_url = ''
         res = "Guest: {}".format(guest)
-        res += "<br/><br/>"
+        res += "\n\n"
 
         for b in guest.bands.all():
             res += send_person_code(pzu, guest, b.code)
         for c in guest.cards_for_access(): 
             res += send_person_code(pzu, guest, c.code)
 
-        return render(request, 'zkteco/result.html', {'params': "", 'res': res, 'redirect': redirect})
-    except Exception as e:
-        print(e)
-        return render(request, 'error_exception.html', {'exc':show_exc(e)})
+        return render(request, 'zkteco/result.html', {'params': "", 'res': res, 'redirect': redirect_url})
+    except Exception:
+        logger.error("ZKTeco guest sync failed project_uuid=%s user_id=%s", guest.project_id, request.user.pk)
+        return HttpResponse(_('Could not contact ZKTeco.'), status=502)
 
 @group_required("admins", "projects")
+@require_POST
 def zkteco_add_person_band(request):
+    projects = authorized_projects(request.user)
+    guest = project_object_or_404(Guest, request.POST.get('obj_id'), projects, project_field='project_id')
+    pzu = get_object_or_404(ProjectZktecoUser, project_uuid=guest.project_id)
+    code = request.POST.get('band', '')
+    if not code or not (guest.bands.filter(code=code).exists() or guest.keycards.filter(code=code).exists()):
+        raise Http404
     try:
-        guest = get_or_none(Guest, get_param(request.GET, "obj_id"))
-        pzu = get_or_none(ProjectZktecoUser, guest.project_id, "project_uuid")
-        code = get_param(request.GET, "band")
         res = "Guest: {}".format(guest)
-        res += "<br/><br/>"
+        res += "\n\n"
 
         res += send_person_code(pzu, guest, code)
 
         return render(request, 'zkteco/result.html', {'params': "", 'res': res})
-    except Exception as e:
-        print(e)
-        return render(request, 'error_exception.html', {'exc':show_exc(e)})
+    except Exception:
+        logger.error("ZKTeco band sync failed project_uuid=%s user_id=%s", guest.project_id, request.user.pk)
+        return HttpResponse(_('Could not contact ZKTeco.'), status=502)
 
 #@group_required("admins", "projects")
 #def zkteco_add_person(request):

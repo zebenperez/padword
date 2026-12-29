@@ -1,7 +1,7 @@
 from functools import wraps
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect
 from django.urls import resolve
 from web.models import ProjectUser, Project, Waiter
@@ -58,7 +58,10 @@ def group_required(*group_names):
         @wraps(f)
         def _arguments_wrapper(request, *args, **kwargs) :
             logger.info("[{}]: \"{}\"".format(request.user, request.path_info))
-            if request.user.is_authenticated:
+            if request.user.is_authenticated and request.user.is_active:
+                groups = set(request.user.groups.values_list('name', flat=True))
+                if 'guests' in groups and (groups != {'guests'} or request.user.is_staff or request.user.is_superuser):
+                    return HttpResponseForbidden('Guest account unavailable.')
                 # The project supervisor has the project-management capabilities
                 # traditionally guarded by the ``admins`` portal group, but is
                 # neither a Django staff user nor a superuser.  Individual
@@ -66,12 +69,12 @@ def group_required(*group_names):
                 # restrictive policy in their views.
                 is_supervisor = (
                     'admins' in group_names
-                    and is_project_manager_admin(request.user)
-                    and not request.user.groups.filter(name='admins').exists()
+                    and PROJECT_MANAGER_ADMIN_GROUP in groups
+                    and 'admins' not in groups
                 )
                 if is_supervisor and (f.__module__, f.__name__) in PROJECT_MANAGER_ADMIN_BLOCKED_VIEWS:
                     return redirect('projects-manager-admin')
-                if (bool(request.user.groups.filter(name__in=group_names))
+                if (groups.intersection(group_names)
                         or is_supervisor or request.user.is_superuser):
                     cu = CategoryUser.objects.filter(username=request.user.username).first()
                     if cu != None:

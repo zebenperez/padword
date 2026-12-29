@@ -15,6 +15,16 @@ def user_groups(user):
     return set(user.groups.values_list('name', flat=True))
 
 
+def is_guest_only_account(user):
+    return (
+        user.is_active
+        and not user.is_staff
+        and not user.is_superuser
+        and user_groups(user) == {'guests'}
+        and not user.user_permissions.exists()
+    )
+
+
 def authorized_projects(user, *, global_groups=GLOBAL_ADMIN_GROUPS, managers=False):
     projects = Project.objects.all()
     if not user.is_authenticated or not user.is_active:

@@ -1,5 +1,5 @@
 from django.db import models
-from django.contrib.auth.models import User, Group
+from django.contrib.auth.models import User
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.utils import timezone
@@ -458,17 +458,18 @@ class ProjectUser(models.Model):
             return None
 
     @staticmethod
-    def get_or_create_project_user(project_uuid, email):
-        try:
-            user = User.objects.get(username=email)
-        except:
-            try:
-                projects_group = Group.objects.get(name='projects') 
-                user = User.objects.create_user(email, email=email)
-                projects_group.user_set.add(user)
-            except:
-                return None
-        pu, created = ProjectUser.objects.get_or_create(project_uuid=project_uuid, username=user.username)
+    def get_authorized_remote_user(project_uuid, email, user_id):
+        if not email or email.casefold().startswith('guest_'):
+            return None
+        user = User.objects.filter(pk=user_id, username=email, is_active=True, is_staff=False, is_superuser=False).first()
+        if user is None or user.username != email:
+            return None
+        if set(user.groups.values_list('name', flat=True)) != {'projects'}:
+            return None
+        # A local session inherits every project assigned to the account.
+        projects = set(ProjectUser.objects.filter(username=user.username).values_list('project_uuid', flat=True))
+        if projects != {project_uuid}:
+            return None
         return user
 
 class ProjectUserMenu(models.Model):

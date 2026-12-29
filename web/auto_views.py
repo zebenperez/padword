@@ -3,6 +3,7 @@ import json
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
+from django.views.decorators.http import require_GET
 from padword.commons import (
     create_obj_str, get_or_none_str, is_protected_generic_target, set_obj_field, show_exc,
 )
@@ -14,6 +15,7 @@ from padword.project_autosave import authorize_project_autosave
 
 
 @ajax_login_required
+@require_GET
 def autosave_field(request):
     try:
         app = request.GET["model_name"].split(".")[0]
@@ -58,6 +60,7 @@ def autosave_field(request):
         return render(request, 'simple-error.html', {'msg': str(e)})
 
 @ajax_login_required
+@require_GET
 def autosave_fields(request):
     try:
         app = request.GET["model_name"].split(".")[0]

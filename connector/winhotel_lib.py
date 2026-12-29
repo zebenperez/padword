@@ -211,7 +211,7 @@ class Winhotel:
     def __send_request__(self, _url_request, _json_datas):
         try:
             _headers = {'content-type': 'application/json', 'Accept-Charset': 'UTF-8'}
-            _response = requests.post(_url_request, headers=_headers, data=_json_datas)
+            _response = requests.post(_url_request, headers=_headers, data=_json_datas, timeout=(5, 30))
             _response.raise_for_status()
             return _response
         except requests.exceptions.HTTPError as errh:

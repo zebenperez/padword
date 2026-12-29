@@ -44,7 +44,7 @@ def is_session_app(app_name):
 
 def is_protected_generic_target(app_name):
     return app_name.strip().casefold() in {
-        'auth', 'admin', 'sessions', 'authtoken', 'contenttypes', 'token_blacklist',
+        'auth', 'admin', 'sessions', 'authtoken', 'contenttypes', 'token_blacklist', 'user_remote',
     }
 
 

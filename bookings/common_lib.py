@@ -1,8 +1,10 @@
 from django.apps import apps
 from django.db.models import Max
 from django.contrib.auth.models import User
+from django.http import Http404
 from PIL import Image
 from datetime import datetime
+from padword.project_access import GLOBAL_ADMIN_GROUPS, authorized_projects, object_or_404, user_groups
 from .models import AnswerInstance, Form, FormInstance, FormInstanceInfo, FormInstanceLog, GuestUser
 
 import qrcode, io
@@ -26,6 +28,29 @@ def get_guest(username, project_uuid):
 def get_guest_total_items(username, project_uuid):
     guest = get_guest(username, project_uuid)
     return FormInstance.get_all_items(guest).count() if guest != None else 0
+
+
+def authorized_booking(request, booking_id):
+    booking = object_or_404(FormInstance, booking_id)
+    user = request.user
+    groups = user_groups(user)
+    if user.is_superuser or groups & GLOBAL_ADMIN_GROUPS:
+        return booking
+
+    form = booking.form
+    category = form.get_category if form else None
+    if category is None:
+        raise Http404
+    if 'projects' in groups and authorized_projects(user).filter(uuid=category.project_uuid).exists():
+        return booking
+    category_user = getattr(request, 'category_user', None)
+    if 'categories' in groups and category_user and category_user.categories.filter(pk=category.pk).exists():
+        return booking
+    if 'guests' in groups and booking.guest_uuid and GuestUser.objects.filter(
+        username=user.username, project_uuid=category.project_uuid, guest_uuid=booking.guest_uuid,
+    ).exists():
+        return booking
+    raise Http404
 
 def get_login_template(cat_uuid):
     if cat_uuid != "":

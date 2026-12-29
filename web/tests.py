@@ -109,6 +109,7 @@ class AutosaveAuthModelTests(SimpleTestCase):
         models = (
             'auth.User', 'auth.Group', 'auth.Permission', 'sessions.Session', 'sessions.session',
             'admin.LogEntry', 'authtoken.Token', 'contenttypes.ContentType', 'token_blacklist.OutstandingToken',
+            'user_remote.PWUser', 'USER_REMOTE.pwuser',
         )
         for method, path in self.routes:
             send = getattr(self.client, method)

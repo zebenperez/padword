@@ -2,8 +2,10 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from django.utils.translation import ugettext_lazy as _ 
+from django.views.decorators.http import require_POST
 
 from padword.decorators import group_required
+from padword.project_access import active_project, object_or_404
 from padword.commons import show_exc, get_or_none, get_param, get_float, get_bool, new_ui_slug, get_items_per_page, get_int
 from padword.commons import date_to_utc, date_to_local, translate
 from web.models import Project, Waiter
@@ -215,19 +217,29 @@ def orders_by_project(request):
         logger.error("[bookings-orders_by_project] {}".format(str(e)))
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
 
+def get_active_project_order(request, order_id):
+    project = active_project(request)
+    category_ids = Category.objects.filter(project_uuid=project.uuid).values('uuid')
+    form_ids = Form.objects.filter(
+        form_type__code='tpv', form_type__project_uuid=project.uuid, category__in=category_ids,
+    ).values('uuid')
+    return object_or_404(FormInstance, order_id, form_uuid__in=form_ids)
+
+
 @group_required("projects")
 def order_view(request):
+    fi = get_active_project_order(request, request.GET.get('obj_id'))
     try:
-        fi = FormInstance.objects.get(pk = request.GET["obj_id"])
         return render(request, 'bookings/tpv-orders/view-order.html', {'fi': fi, 'index': "0"})
     except Exception as e:
         logger.error("[bookings-order_view] {}".format(str(e)))
         return render(request, 'error_exception.html', {'exc':show_exc(e)})
 
 @group_required("projects")
+@require_POST
 def order_send_charges(request):
+    fi = get_active_project_order(request, request.POST.get('obj_id'))
     try:
-        fi = FormInstance.objects.get(pk = request.GET["obj_id"])
         pwu = get_or_none(ProjectWinhotelUser, fi.form.project.uuid, "project_uuid")
         factor = -1 if get_float(fi.amount.replace(",", ".")) < 0 else 1
         send_charges(pwu, fi, fi.band, fi.pos, factor)

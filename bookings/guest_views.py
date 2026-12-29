@@ -18,7 +18,7 @@ from guest.models import Guest, GuestNotification, GuestLockLog
 from guest.wristband_models import Wristband
 from web.lock_lib import ShLock
 
-from .common_lib import get_or_create_form_instance, get_max_index, get_or_create_answer_instance, user_in_group, get_guest, get_login_template
+from .common_lib import authorized_booking, get_or_create_form_instance, get_max_index, get_or_create_answer_instance, user_in_group, get_guest, get_login_template
 from .models import AnswerInstance, Field, Form, FormChannel, FormInstance, Question, Block, GuestUser, Status
 from django.conf import settings
 
@@ -262,14 +262,12 @@ def booking_new_guest(request):
 
 @group_required("admins", "projects", "guests")
 def booking_send(request):
+    fi = authorized_booking(request, request.GET.get('obj_id'))
     try:
-        #fi_id = request.GET["obj_id"]
         #fi = FormInstance.objects.get(pk = fi_id)
-        fi_id = get_param(request.GET, "obj_id")
         pt_id = get_param(request.GET, "payment_type", "")
         amount = get_param(request.GET, "amount", "")
 
-        fi = get_or_none(FormInstance, fi_id)
         fi.set_status("01", request.user, "")
         fi.date = datetime.datetime.now()
         if pt_id != "":
@@ -286,9 +284,8 @@ def booking_send(request):
 
 @group_required("admins", "projects", "guests")
 def booking_remove(request):
+    fi = authorized_booking(request, request.GET.get('obj_id'))
     try:
-        fi_id = request.GET["obj_id"]
-        fi = FormInstance.objects.get(pk = fi_id)
         fi.delete()
         context = {'msg': "05"}
         return render(request, 'bookings/guest/show-msg.html', context)
@@ -298,9 +295,8 @@ def booking_remove(request):
 
 @group_required("admins", "projects", "guests")
 def booking_payment_type(request):
+    fi = authorized_booking(request, request.GET.get('obj_id'))
     try:
-        fi_id = request.GET["obj_id"]
-        fi = get_or_none(FormInstance, fi_id)
         context = {'fi': fi}
         return render(request, 'bookings/ecom/view-payment-types.html', context)
     except Exception as e:
@@ -334,10 +330,8 @@ def bookings_by_guest(request, project_uuid=None):
 
 @group_required("admins", "projects", "guests")
 def booking_view(request):
+    fi = authorized_booking(request, request.GET.get('obj_id'))
     try:
-        fi_id = request.GET["obj_id"]
-        fi = FormInstance.objects.get(pk = fi_id)
-        #form = get_or_none(Form, fi.form_uuid, 'uuid')
         items = ShoppingCart.objects.filter(form_instance_id=fi.pk)
 
         cat_uuid = request.GET["cat_id"] if "cat_id" in request.GET else ""
@@ -471,8 +465,8 @@ def remove_row(request):
 
 @group_required("admins", "projects", "guests")
 def autosave_form_field(request):
+    fi = authorized_booking(request, request.GET.get('fi'))
     try:
-        fi = get_or_none(FormInstance, request.GET["fi"])
         q = get_or_none(Question, request.GET["question"])
         f = get_or_none(Field, request.GET["field"])
         index = request.GET["index"]
@@ -503,8 +497,8 @@ def autocomplete(request):
 
 @group_required("admins", "projects", "guests")
 def autoupload(request):
+    fi = authorized_booking(request, request.POST.get('fi'))
     try:
-        fi = get_or_none(FormInstance, request.POST["fi"])
         q = get_or_none(Question, request.POST["question"])
         f = get_or_none(Field, request.POST["field"])
         index = request.POST["index"]
@@ -532,8 +526,8 @@ def autoupload(request):
 
 @group_required("admins", "projects", "guests")
 def remove_file(request):
+    fi = authorized_booking(request, request.GET.get('fi'))
     try:
-        fi = get_or_none(FormInstance, request.GET["fi"])
         q = get_or_none(Question, request.GET["question"])
         f = get_or_none(Field, request.GET["field"])
         index = request.GET["index"]
@@ -562,8 +556,8 @@ def remove_file(request):
 
 @group_required("admins", "projects", "guests")
 def select_item(request):
+    fi = authorized_booking(request, request.GET.get('fi'))
     try:
-        fi = get_or_none(FormInstance, request.GET["fi"])
         q = get_or_none(Question, request.GET["question"])
         f = get_or_none(Field, request.GET["field"])
         guest = get_or_none(Guest, get_param(request.GET, "guest_id"))

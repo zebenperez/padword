@@ -15,7 +15,7 @@
         {% for item in pos_list %}
             {% if item.project.winhotel_user != None and item.project.winhotel_user.source_code != "" and item.ext_code != "" %}
                 <div class="col-1">
-                    <a class="btn btn-primary ark" data-url="{% url "winhotel-send-liq" item.project.uuid item.ext_code %}" 
+                    <a class="btn btn-primary ark" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{% url "winhotel-send-liq" item.project.uuid item.ext_code %}"
                         data-target-modal="common-modal"> {%trans "Enviar liquidaciones"%} <br/> {{item.name}}</a>  
                 </div>
             {% endif %}

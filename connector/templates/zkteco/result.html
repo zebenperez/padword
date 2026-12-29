@@ -6,7 +6,7 @@
         <button type="button" class="btn btn-sm" data-bs-dismiss="modal"><i class="fas fa-times"></i></button> </div>
 </div>
 
-{% if error and error != "" %} <div class="alert alert-danger">{{error|safe}}</div> {% endif %}
+{% if error and error != "" %} <div class="alert alert-danger">{{error}}</div> {% endif %}
 
 <div class="row m-0">
     <div class="content">
@@ -14,7 +14,7 @@
         <div id="item-list">{{params}} </div>
         <br/>
         <h3>Resultado</h3>
-        <div id="item-list">{{res|safe}} </div>
+        <pre>{{ res }}</pre>
     </div>
 </div>
 

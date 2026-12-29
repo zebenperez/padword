@@ -37,7 +37,7 @@
         data-obj_id="{{item.id}}"><i class="fas fa-list"></i></a>                     
     <a class="me-1 btn btn-xs ark" title="{%trans "View"%}" data-url="{% url "orders-view" %}" data-target-modal="common-modal" 
         data-obj_id="{{item.id}}" data-show_status="False"> <i class="fas fa-eye"></i></a> 
-    <a class="me-1 btn btn-xs ark" title="{%trans "Send to PMS"%}" data-url="{% url "orders-send-charges" %}" data-target-modal="common-modal" 
+    <a class="me-1 btn btn-xs ark" title="{%trans "Send to PMS"%}" data-method="post" data-csrf-token="{{ csrf_token }}" data-url="{% url "orders-send-charges" %}" data-target-modal="common-modal"
         data-obj_id="{{item.id}}"> <i class="fas fa-chevron-right"></i></a> 
 
     {% if request.user|in_group:'admins' %}
