@@ -6,6 +6,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from bookings.common_lib import get_guest
 from bookings.models import Form, FormInstance, FormType, GuestUser
 from connector.models import ProjectWinhotelUser, ProjectZktecoUser
 from contents.models import Category
@@ -86,6 +87,7 @@ class ProjectSecurityTests(TestCase):
         guest_user, error = GuestUser.get_or_create_guest_user(self.guest.UUID, self.project.uuid, self.guest.pk)
         self.assertEqual(error, '')
         self.assertEqual(list(guest_user.groups.values_list('name', flat=True)), ['guests'])
+        self.assertEqual(get_guest(guest_user.username, self.project.uuid), self.guest)
         reused_user, error = GuestUser.get_or_create_guest_user(self.guest.UUID, self.project.uuid, self.guest.pk)
         self.assertEqual(reused_user.pk, guest_user.pk)
         self.client.force_login(guest_user)
@@ -94,6 +96,19 @@ class ProjectSecurityTests(TestCase):
         rejected_user, error = GuestUser.get_or_create_guest_user(self.guest.UUID, self.project.uuid, self.guest.pk)
         self.assertIsNone(rejected_user)
         self.assertTrue(error)
+
+    def test_guest_login_restores_the_missing_reservation_link(self):
+        account = User.objects.create_user(username=f'guest_{self.guest.pk}')
+        account.groups.add(self.guests)
+        GuestUser.objects.create(guest_uuid=self.guest.UUID, project_uuid=self.project.uuid)
+
+        for _ in range(2):
+            guest_user, error = GuestUser.get_or_create_guest_user(self.guest.UUID, self.project.uuid, self.guest.pk)
+            self.assertEqual(error, '')
+            self.assertEqual(guest_user, account)
+
+        self.assertEqual(get_guest(account.username, self.project.uuid), self.guest)
+        self.assertEqual(GuestUser.objects.filter(username=account.username).count(), 1)
 
     def test_other_project_integrations_are_denied_before_contacting_the_provider(self):
         ProjectWinhotelUser.objects.create(project_uuid=self.other_project.uuid)

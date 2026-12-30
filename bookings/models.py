@@ -1194,7 +1194,7 @@ class GuestUser(models.Model):
                 transaction.set_rollback(True)
             return None, error
         if not links.filter(guest_uuid=guest_uuid, project_uuid=project_uuid).exists():
-            links.create(guest_uuid=guest_uuid, project_uuid=project_uuid)
+            links.create(username=uname, guest_uuid=guest_uuid, project_uuid=project_uuid)
         return user, ""
 
     @staticmethod
