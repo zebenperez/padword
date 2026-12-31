@@ -2,7 +2,7 @@
 
 
 <div class="card mt-2">
-    <div class="card-header toggle-btn bg-success avaibook-cron-head" data-target="body-avaibook" data-id-change="icon-extra-a"
+    <div class="card-header toggle-btn avaibook-cron-head{% if user_avaibook.hour > 0 %} bg-success{% endif %}" data-target="body-avaibook" data-id-change="icon-extra-a"
         data-text='<i class="fas fa-plus"></i>' data-text-alt='<i class="fas fa-minus"></i>'>
         <div class="row w-100">
             <div class="col-6 text-right" id="icon-extra-a"><i class="fas fa-plus"></i></div>

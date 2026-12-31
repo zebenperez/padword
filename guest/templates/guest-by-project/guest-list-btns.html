@@ -8,11 +8,13 @@
         {% endif %}
     </div>
     <div class="col-2">
-        {% if project.winhotel_user != None and project.winhotel_user.source_code != "" %}
-            <a class="btn btn-primary ark" data-method="post" data-csrf-token="{{ csrf_token }}"
-                data-url="{% url "winhotel-get-booking-list" project.uuid %}"
-                data-target-modal="common-modal"> {%trans "Import winhotel bookings"%}</a>  
-        {% endif %}
+        {% with winhotel=project.winhotel_user %}
+            {% if winhotel and winhotel.source_code and winhotel.hour != -1 %}
+                <a class="btn btn-primary ark" data-method="post" data-csrf-token="{{ csrf_token }}"
+                    data-url="{% url "winhotel-get-booking-list" project.uuid %}"
+                    data-target-modal="common-modal"> {%trans "Import winhotel bookings"%}</a>
+            {% endif %}
+        {% endwith %}
     </div>
     {% if project.avaibook_user != None and project.avaibook_user.uuid != "" %}
         <div class="col-2">
